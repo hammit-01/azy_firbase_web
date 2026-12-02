@@ -1,0 +1,140 @@
+/* 크리스마스 테마(2026-12-02) — warehouse_main.css 위에 덧씌우기만 함.
+   끄려면 warehouse_main.html의 christmas.css <link> 한 줄만 지우면 원래대로. */
+
+body {
+    background: #fbf7ef;  /* 연한 크림 */
+}
+
+/* 눈 내리는 효과 — 클릭 막지 않게 pointer-events none */
+body::after {
+    content: "";
+    position: fixed;
+    inset: -100px 0 0 0;
+    pointer-events: none;
+    z-index: 9999;
+    background-image:
+        radial-gradient(3px 3px at 20px 30px, rgba(255,255,255,.95) 50%, transparent 51%),
+        radial-gradient(2px 2px at 90px 120px, rgba(255,255,255,.9) 50%, transparent 51%),
+        radial-gradient(4px 4px at 160px 60px, rgba(255,255,255,.85) 50%, transparent 51%),
+        radial-gradient(2px 2px at 230px 170px, rgba(255,255,255,.9) 50%, transparent 51%),
+        radial-gradient(3px 3px at 60px 200px, rgba(255,255,255,.8) 50%, transparent 51%);
+    background-size: 260px 240px;
+    filter: drop-shadow(0 0 1px rgba(148,163,184,.9));
+    animation: xmas-snow 14s linear infinite;
+    opacity: .8;
+}
+@keyframes xmas-snow {
+    from { background-position: 0 0; }
+    to   { background-position: 60px 240px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    body::after { animation: none; }
+}
+
+/* 왼쪽 사이드바 — 짙은 초록 + 위쪽 빨강/금색 띠 */
+.toolbar {
+    background: linear-gradient(180deg, #14532d 0%, #166534 60%, #14532d 100%);
+    border-top: 6px solid #b91c1c;
+    box-shadow: 0 4px 18px rgba(20, 83, 45, .35), inset 0 2px 0 #facc15;
+}
+.toolbar::before {
+    content: "🎄 Merry Christmas 🎁";
+    color: #fde68a;
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: .3px;
+    white-space: nowrap;
+}
+.table_size, .table_size_updated { color: #ecfdf5; }
+
+/* 탭 버튼 — 기본 크림/초록 글씨, 활성은 빨강 */
+.toolbar-center button,
+.toolbar-center .external-link-btn {
+    background: #fffbeb;
+    color: #166534;
+    box-shadow: 0 2px 0 #facc15;
+}
+.toolbar-center button:hover,
+.toolbar-center .external-link-btn:hover {
+    background: #fef3c7;
+}
+.toolbar-center button.active {
+    background: #b91c1c;
+    color: #fff;
+    box-shadow: 0 2px 0 #facc15, 0 0 0 2px #fde68a inset;
+}
+
+/* 제목 */
+h1 { color: #991b1b; }
+.toolbar-left h1::before { content: "🎅 "; }
+.toolbar-left h1::after  { content: " ❄️"; font-size: .7em; }
+
+/* 표 헤더 — 짙은 빨강 + 금색 밑줄 */
+thead {
+    background: #991b1b;
+    box-shadow: inset 0 -3px 0 #facc15, 0 2px 6px rgba(0,0,0,.12);
+}
+.table-wrap thead th:nth-child(1) { background: #991b1b; }
+
+/* 줄무늬·호버를 크림/연초록으로 */
+tbody tr:nth-child(even) td,
+.table-wrap tbody tr:nth-child(even) td:nth-child(1) {
+    background: #f0f7f1;
+}
+tbody tr:hover td { background: #fde8e8 !important; }
+
+/* 이스터에그 — 검색창에 "산타" (js/christmas.js) */
+.xmas-sled {
+    position: fixed;
+    top: 18%;
+    left: -320px;
+    font-size: 56px;
+    z-index: 10000;
+    pointer-events: none;
+    white-space: nowrap;
+    filter: drop-shadow(0 4px 6px rgba(0,0,0,.25));
+    animation: xmas-fly 5s linear forwards;
+}
+@keyframes xmas-fly {
+    0%   { transform: translate(0, 0) rotate(-4deg) scaleX(-1); }
+    25%  { transform: translate(30vw, -30px) rotate(3deg) scaleX(-1); }
+    50%  { transform: translate(60vw, 10px) rotate(-3deg) scaleX(-1); }
+    75%  { transform: translate(90vw, -25px) rotate(3deg) scaleX(-1); }
+    100% { transform: translate(calc(100vw + 360px), 0) rotate(-4deg) scaleX(-1); }
+}
+.xmas-drop {
+    position: fixed;
+    font-size: 30px;
+    z-index: 10000;
+    pointer-events: none;
+    animation: xmas-drop 2.2s ease-in forwards;
+}
+@keyframes xmas-drop {
+    from { transform: translateY(0) rotate(0); opacity: 1; }
+    to   { transform: translateY(70vh) rotate(360deg); opacity: 0; }
+}
+.xmas-msg {
+    position: fixed;
+    left: 50%;
+    bottom: 12%;
+    transform: translateX(-50%);
+    padding: 16px 28px;
+    border-radius: 16px;
+    background: #b91c1c;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 800;
+    border: 3px solid #facc15;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    z-index: 10000;
+    pointer-events: none;
+    white-space: nowrap;
+    animation: xmas-pop 5s ease forwards;
+}
+@keyframes xmas-pop {
+    0%   { opacity: 0; transform: translateX(-50%) scale(.6); }
+    10%  { opacity: 1; transform: translateX(-50%) scale(1.05); }
+    15%  { transform: translateX(-50%) scale(1); }
+    85%  { opacity: 1; }
+    100% { opacity: 0; }
+}
