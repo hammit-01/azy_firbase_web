@@ -123,10 +123,12 @@ function dueDateTag(dateStr, limitDate) {
     const due = new Date(v);
     if (isNaN(due.getTime())) return v;
 
+    // 화면 표시만 2027.11.01 → 27.11.01 (정렬·엑셀은 원본 값 사용)
+    const shown = v.replace(/^20(\d\d)/, "$1");
     if (due <= limitDate) {
-        return `<span class="due-tag-urgent">${v}</span>`;
+        return `<span class="due-tag-urgent">${shown}</span>`;
     }
-    return `<span class="due-tag-normal">${v}</span>`;
+    return `<span class="due-tag-normal">${shown}</span>`;
 }
 
 const STATUS_BADGE = {
