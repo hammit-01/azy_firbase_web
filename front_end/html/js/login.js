@@ -145,6 +145,8 @@ export function applyRoleVisibility(role) {
     // 숨김, 재고장 탭에서만 노출(2026-08-20). 전체삭제는 기존처럼 편집자만.
     if (clearBtn) clearBtn.style.display = mainOnly ? "" : "none";
     if (allDeleteBtn) allDeleteBtn.style.display = (mainOnly && isEditor) ? "" : "none";
+    const copyWeightLabel = document.querySelector(".copy-weight-label");
+    if (copyWeightLabel) copyWeightLabel.style.display = mainOnly ? "" : "none";
     // 되돌리기 — 업데이트 탭에서는 숨김(2026-08-20, 되돌릴 CRUD 자체가 없는 탭).
     if (rollbackBtn) rollbackBtn.style.display = (!!role && tab !== "changes" && tab !== "manual") ? "" : "none";
 

@@ -3166,3 +3166,8 @@ tr.insert-card .remove-insert-btn:hover {
     .multi-insert-row .edit-reservation-form.insert-grid label,
     .multi-insert-row .edit-reservation-form.insert-grid label:nth-child(n) { grid-column: span 1; }
 }
+
+/* 전체 삭제 위 "중량 포함" 체크박스(2026-12-03) */
+.copy-weight-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.copy-weight-label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; }
+.copy-weight-label input { margin: 0; cursor: pointer; }

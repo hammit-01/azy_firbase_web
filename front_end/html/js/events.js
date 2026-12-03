@@ -1618,7 +1618,10 @@ async function handleClick(e) {
         if (tr) {
             // 열 순서(2026-09-18, 선택 열을 맨 뒤로 옮기며 재조정):
             // 0=상품명, 1=브랜드, 2=등급, 3=ESTNO, 4=재고, 5=BL, 6=창고.
-            const cells = [0, 1, 2, 3, 4, 5, 6].map(i => (tr.children[i]?.textContent || "").trim());
+            // "중량 포함" 체크 시 10=평균(평중) 칸을 맨 뒤에 붙임(2026-12-03).
+            const cols = [0, 1, 2, 3, 4, 5, 6];
+            if (document.getElementById("copyWeightChk")?.checked) cols.push(10);
+            const cells = cols.map(i => (tr.children[i]?.textContent || "").trim());
             try {
                 await navigator.clipboard.writeText(cells.join("\t"));
                 showToast("✓ 복사됨");

@@ -123,7 +123,11 @@
                             <!-- 유틸 버튼 -->
                             <button class="rollback-btn">되돌리기</button>
                             <button class="clear-btn" data-action="clear-selection">전체 취소</button>
-                            <button class="all-delete-btn">전체 삭제</button>
+                            <!-- 행 복사 시 평균(중량) 칸까지 복사(2026-12-03) — events.js row-copy-btn -->
+                            <div class="copy-weight-wrap">
+                                <label class="copy-weight-label"><input type="checkbox" id="copyWeightChk"> 중량 포함</label>
+                                <button class="all-delete-btn">전체 삭제</button>
+                            </div>
                         </div>
                     </div>
                 </div>
