@@ -560,6 +560,15 @@ async function applyOrderSheetPaste(startCell, text) {
 }
 
 export function bindEvents() {
+    // "중량 포함" 체크 상태를 새로고침 후에도 유지(2026-12-03). 저장 실패해도 기능엔 영향 없음.
+    const copyWeightChk = document.getElementById("copyWeightChk");
+    if (copyWeightChk) {
+        try { copyWeightChk.checked = localStorage.getItem("copyWeight") === "1"; } catch {}
+        copyWeightChk.addEventListener("change", () => {
+            try { localStorage.setItem("copyWeight", copyWeightChk.checked ? "1" : "0"); } catch {}
+        });
+    }
+
     // 날짜 입력창(<input type="date">)은 기본적으로 달력 아이콘을 눌러야만 날짜
     // 선택기가 열려서 불편함 — 박스 어디를 클릭해도 열리게 함(2026-08-13).
     // showPicker() 미지원 브라우저에서는 그냥 원래대로 아이콘 클릭만 동작(자동 무시).
