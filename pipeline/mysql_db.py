@@ -920,7 +920,7 @@ def get_active_reservations_by_pk(conn, pk: str) -> list[dict]:
             # 일반 예약과 구분해서 "이동"으로 보여준다(2026-09-16 사용자 요청) —
             # 단순 예약 상세에 이동 건까지 "예약"으로만 뜨면 헷갈린다는 피드백.
             cur.execute(
-                f"SELECT hr.id, hr.수량, hr.홀딩 AS 담당자, hr.메모 AS 거래처, hr.출고일, hr.홀딩일자, "
+                f"SELECT hr.id, hr.수량, hr.수량내림, hr.원수량, hr.홀딩 AS 담당자, hr.메모 AS 거래처, hr.출고일, hr.홀딩일자, "
                 f"CASE WHEN wm.id IS NULL THEN '예약' ELSE '이동' END AS 구분 "
                 f"FROM {hr_table} hr "
                 f"LEFT JOIN warehouse_moves wm ON wm.예약id COLLATE utf8mb4_unicode_ci = hr.id COLLATE utf8mb4_unicode_ci "
@@ -932,7 +932,7 @@ def get_active_reservations_by_pk(conn, pk: str) -> list[dict]:
         # 안 세므로(당일출고재고 계산이 status='ACTIVE'만 더함) 상세 목록도 맞춰서
         # 출고완료는 빼고 출고중만(2026-08-20, "출고완료된 건 안 띄워도 된다" 피드백).
         cur.execute(
-            "SELECT id, 수량, 홀딩 AS 담당자, 메모 AS 거래처, 출고일, 홀딩일자, "
+            "SELECT id, 수량, 수량내림, 원수량, 홀딩 AS 담당자, 메모 AS 거래처, 출고일, 홀딩일자, "
             "'출고중' AS 구분 "
             "FROM outbound WHERE pk=%s AND status='ACTIVE'",
             (pk,),
@@ -966,7 +966,7 @@ def get_all_active_reservations(conn) -> list[dict]:
         for hr_table, inv_table in pairs:
             cur.execute(
                 f"SELECT r.id, r.pk, r.수량, r.홀딩 AS 담당자, r.메모 AS 거래처, r.홀딩일자, r.출고일, "
-                f"r.전달사항, r.비고, "
+                f"r.전달사항, r.비고, r.수량내림, r.원수량, "
                 f"i.상품명, i.브랜드, i.등급, i.ESTNO, i.BL, i.창고, i.재고, i.상태, i.유통기한, i.평중, "
                 f"i.재고 - COALESCE(agg.총예약, 0) - COALESCE(ob.총출고, 0) AS 가용재고, "
                 # 이 예약이 이미 창고이동에 연결돼 있는지(취소되지 않은 이동만) — 프론트가
@@ -982,14 +982,10 @@ def get_all_active_reservations(conn) -> list[dict]:
                 # 달라(테이블 생성 시점 차이) 그냥 비교하면 "Illegal mix of collations"
                 # 에러가 나서 명시적으로 맞춰준다.
                 f"LEFT JOIN warehouse_moves m ON m.예약id = r.id COLLATE utf8mb4_unicode_ci "
-                # 수량=0인 ACTIVE 예약은 항상 비고 입력으로 수량내림된 상태(정상
-                # 경로로는 예약 수량이 0이 될 수 없음 — update_reservation이 0 이하는
-                # 막음)라 더 이상 살아있는 예약이 아니다. 예전엔 창고이동 "처리"
-                # 체크까지 확인했지만(2026-09-04), 처리 여부와 무관하게 수량=0이면
-                # 예약현황에서는 바로 숨기기로 변경(2026-09-18 사용자 요청) — 창고이동
-                # 탭은 warehouse_moves를 직접 조회해 따로 보여주므로 이 필터와 무관하게
-                # 계속 표시된다.
-                f"WHERE r.status='ACTIVE' AND r.수량 > 0 "
+                # 수량=0인 ACTIVE 예약 = 비고 입력으로 수량내림된 건. 9/18엔 숨겼지만
+                # 2026-12-04 사용자 요청으로 다시 노출 — 프론트가 원수량을 빨갛게 표시.
+                # 재고 행이 이미 사라진 내림 건(9월 잔재 59건)은 계속 숨김.
+                f"WHERE r.status='ACTIVE' AND (r.수량 > 0 OR i.id IS NOT NULL) "
                 f"ORDER BY r.홀딩일자 DESC"
             )
             result.extend(cur.fetchall())
