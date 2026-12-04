@@ -982,10 +982,10 @@ def get_all_active_reservations(conn) -> list[dict]:
                 # 달라(테이블 생성 시점 차이) 그냥 비교하면 "Illegal mix of collations"
                 # 에러가 나서 명시적으로 맞춰준다.
                 f"LEFT JOIN warehouse_moves m ON m.예약id = r.id COLLATE utf8mb4_unicode_ci "
-                # 수량=0인 ACTIVE 예약 = 비고 입력으로 수량내림된 건. 9/18엔 숨겼지만
-                # 2026-12-04 사용자 요청으로 다시 노출 — 프론트가 원수량을 빨갛게 표시.
-                # 재고 행이 이미 사라진 내림 건(9월 잔재 59건)은 계속 숨김.
-                f"WHERE r.status='ACTIVE' AND (r.수량 > 0 OR i.id IS NOT NULL) "
+                # 수량=0인 ACTIVE 예약(비고 입력으로 수량내림된 건)은 예약현황에서 숨김
+                # (9/18 규칙). 12/4에 잠깐 다시 노출했다가 출고일 없는 9월 내림 예약이
+                # 다시 떠서 되돌림 — 내림 건 표시는 메인 탭 예약/출고 목록(by_pk)에서만.
+                f"WHERE r.status='ACTIVE' AND r.수량 > 0 "
                 f"ORDER BY r.홀딩일자 DESC"
             )
             result.extend(cur.fetchall())
