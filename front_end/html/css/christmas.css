@@ -138,3 +138,62 @@ tbody tr:hover td { background: #fde8e8 !important; }
     85%  { opacity: 1; }
     100% { opacity: 0; }
 }
+
+/* 이스터에그 추가(2026-12-04) — 크리스마스 / 루돌프 / 눈 */
+.xmas-tree, .xmas-twinkle, .xmas-rudolph, .xmas-flake { position: fixed; z-index: 10000; pointer-events: none; }
+.xmas-tree {
+    left: 50%; top: 42%;
+    font-size: 220px;
+    filter: drop-shadow(0 10px 20px rgba(0,0,0,.3));
+    animation: xmas-tree 4.5s ease forwards;
+}
+@keyframes xmas-tree {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(-20deg); }
+    15%  { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(5deg); }
+    22%  { transform: translate(-50%, -50%) scale(1) rotate(0); }
+    85%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(.8); }
+}
+.xmas-twinkle { font-size: 28px; animation: xmas-twinkle 1.2s ease forwards; }
+@keyframes xmas-twinkle {
+    0%   { opacity: 0; transform: scale(.3) rotate(0); }
+    40%  { opacity: 1; transform: scale(1.3) rotate(90deg); }
+    100% { opacity: 0; transform: scale(.5) rotate(180deg); }
+}
+.xmas-rudolph {
+    left: -160px; bottom: 22%;
+    font-size: 110px;
+    animation: xmas-run 4.5s linear forwards;
+}
+/* 이모지가 왼쪽을 보고 있어 scaleX(-1)로 오른쪽을 보게 함 */
+@keyframes xmas-run {
+    0%   { transform: translate(0, 0) scaleX(-1); }
+    12.5%{ transform: translate(14vw, -40px) scaleX(-1); }
+    25%  { transform: translate(28vw, 0) scaleX(-1); }
+    37.5%{ transform: translate(42vw, -40px) scaleX(-1); }
+    50%  { transform: translate(56vw, 0) scaleX(-1); }
+    62.5%{ transform: translate(70vw, -40px) scaleX(-1); }
+    75%  { transform: translate(84vw, 0) scaleX(-1); }
+    87.5%{ transform: translate(98vw, -40px) scaleX(-1); }
+    100% { transform: translate(calc(100vw + 200px), 0) scaleX(-1); }
+}
+.xmas-nose {
+    position: absolute;
+    left: 6%; top: 30%;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 12px 6px rgba(239,68,68,.8);
+    animation: xmas-nose .4s ease-in-out infinite alternate;
+}
+@keyframes xmas-nose { from { opacity: .55; } to { opacity: 1; box-shadow: 0 0 22px 10px rgba(239,68,68,.9); } }
+.xmas-flake {
+    top: -40px;
+    color: #fff;
+    text-shadow: 0 0 3px rgba(100,116,139,.9);
+    animation: xmas-flake 3.5s linear forwards;
+}
+@keyframes xmas-flake {
+    from { transform: translate(0, 0) rotate(0); }
+    to   { transform: translate(60px, 110vh) rotate(360deg); }
+}
