@@ -3191,3 +3191,9 @@ body.logged-out .table-container::before {
     font-weight: 800;
     color: #475569;
 }
+
+/* 왼쪽 메뉴 바 — 화면 높이가 짧으면(모바일 PC버전 가로, 낮은 창) wrap 때문에 버튼이
+   두 번째 열로 넘어가 표 위에 겹쳤음(2026-12-04). 한 줄 유지 + 넘치면 메뉴 바 안에서 스크롤. */
+.toolbar, .toolbar-center { flex-wrap: nowrap; }
+.toolbar { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.toolbar > *, .toolbar-center > * { flex-shrink: 0; }
