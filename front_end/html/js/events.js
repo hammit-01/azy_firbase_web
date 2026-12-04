@@ -681,7 +681,9 @@ export function bindEvents() {
 
     function applyResponsiveToolbarLayout() {
         if (!toolbarLeftEl || !toolbarRightEl || !toolbarRowActionsEl || !stickyToolbarEl) return;
-        if (responsiveMQ.matches) {
+        // PC 버전 강제 시엔 폭 판정과 무관하게 데스크톱 배치(2026-12-04) — 휴대폰에서 viewport를
+        // 1280으로 바꾼 직후엔 아직 모바일 폭으로 판정돼 검색창이 메뉴 바로 끌려가 있었음.
+        if (responsiveMQ.matches && !document.body.classList.contains("force-desktop-view")) {
             stickyToolbarEl.appendChild(toolbarRowActionsEl);
             stickyToolbarEl.appendChild(toolbarRightEl);
             if (searchInputEl) stickyToolbarEl.appendChild(searchInputEl);
@@ -1627,10 +1629,12 @@ async function handleClick(e) {
         if (tr) {
             // 열 순서(2026-09-18, 선택 열을 맨 뒤로 옮기며 재조정):
             // 0=상품명, 1=브랜드, 2=등급, 3=ESTNO, 4=재고, 5=BL, 6=창고.
-            // "중량 포함" 체크 시 10=평균(평중) 칸을 맨 뒤에 붙임(2026-12-03).
-            const cols = [0, 1, 2, 3, 4, 5, 6];
-            if (document.getElementById("copyWeightChk")?.checked) cols.push(10);
-            const cells = cols.map(i => (tr.children[i]?.textContent || "").trim());
+            // "중량 포함" 체크 시 10=평균(평중) 칸을 빈 칸 6개 뒤에 붙임 — 엑셀 양식에서
+            // 중량 열이 창고 다음 7번째 칸이라(2026-12-04 사용자 지정).
+            const cells = [0, 1, 2, 3, 4, 5, 6].map(i => (tr.children[i]?.textContent || "").trim());
+            if (document.getElementById("copyWeightChk")?.checked) {
+                cells.push("", "", "", "", "", "", (tr.children[10]?.textContent || "").trim());
+            }
             try {
                 await navigator.clipboard.writeText(cells.join("\t"));
                 showToast("✓ 복사됨");

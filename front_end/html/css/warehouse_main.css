@@ -3197,3 +3197,17 @@ body.logged-out .table-container::before {
 .toolbar, .toolbar-center { flex-wrap: nowrap; }
 .toolbar { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
 .toolbar > *, .toolbar-center > * { flex-shrink: 0; }
+
+/* 모바일 검색창이 반쪽(1fr 1fr)만 차지해 옆이 휑했음 — 남는 폭 전부 쓰게(2026-12-04) */
+@media screen and (max-width: 768px) {
+    body:not(.force-desktop-view) .toolbar {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "tabs     tabs     tabs"
+            "login    updated  updated"
+            "size     size     size"
+            "pipeline pipeline pipeline"
+            "search   search   filterbtn";
+    }
+    body:not(.force-desktop-view) #searchInput { width: 100%; }
+}

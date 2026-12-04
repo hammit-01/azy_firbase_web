@@ -201,3 +201,8 @@ tbody tr:hover td { background: #fde8e8 !important; }
     from { transform: translate(0, 0) rotate(0); }
     to   { transform: translate(60px, 110vh) rotate(360deg); }
 }
+
+/* 모바일에선 "Merry Christmas" 문구가 메뉴와 검색창 사이에 끼어 어색해서 숨김(2026-12-04) */
+@media screen and (max-width: 768px) {
+    body:not(.force-desktop-view) .toolbar::before { display: none; }
+}
