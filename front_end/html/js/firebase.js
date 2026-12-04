@@ -25,6 +25,8 @@ export async function loadClients() {
 export async function subscribeData() {
     await fetchAllData();
     setInterval(fetchAllData, POLL_INTERVAL_MS);
+    // 탭을 다시 보면 바로 갱신(숨겨진 동안은 폴링 건너뜀, 2026-12-04 렉 개선)
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) fetchAllData(); });
 }
 
 // 통관분 페이지(__AZY_API_MODE 없음)에서는 통관분(inventory) + 타창고(azy_inventory)를
@@ -72,12 +74,19 @@ async function loadYesterdaySnapshot() {
             azyRows.forEach(r => map.set(`azy:${r.id}`, r));
         }
         state.yesterdayById = map;
+        _lastDataKey = ""; // 도착 후 다음 폴링에서 한 번 다시 그리게
     } catch (e) {
         console.warn("[API] yesterday_inventory 조회 실패:", e.message);
     }
 }
 
+// 렉 개선(2026-12-04): 데이터가 직전과 같으면 표를 다시 그리지 않고,
+// 어제 스냅샷은 10분에 한 번만, 브라우저 탭이 숨겨져 있으면 폴링 자체를 건너뜀.
+let _lastDataKey = "";
+let _yesterdayLoadedAt = 0;
+
 export async function fetchAllData() {
+    if (document.hidden) return;
     try {
         let movingRows = [];
         try {
@@ -95,7 +104,10 @@ export async function fetchAllData() {
         } catch {}
         if (!previewEnabled) movingRows = movingRows.filter(r => r.메모 !== "익일 이고");
 
-        loadYesterdaySnapshot(); // 렌더를 막지 않게 병행 — 도착하면 다음 렌더부터 반영됨
+        if (Date.now() - _yesterdayLoadedAt > 10 * 60 * 1000) {
+            _yesterdayLoadedAt = Date.now();
+            loadYesterdaySnapshot(); // 렌더를 막지 않게 병행 — 도착하면 다음 렌더부터 반영됨
+        }
 
         if (window.__AZY_API_MODE) {
             const rows = await fetchAllInventory();
@@ -124,6 +136,9 @@ export async function fetchAllData() {
                 ...movingRows,
             ];
         }
+        const dataKey = JSON.stringify(state.allData);
+        if (dataKey === _lastDataKey) return;
+        _lastDataKey = dataKey;
         // 재고장 비고 인라인 입력 중이면 표를 다시 그리지 않는다(2026-10-28) — 5초 폴링이
         // 표를 통째로 다시 그리면서 입력 중인 칸을 날려버렸음. 데이터는 이미 state에
         // 들어갔으니 입력이 끝난 뒤(엔터/포커스 이탈 시 renderTable 호출) 반영된다.

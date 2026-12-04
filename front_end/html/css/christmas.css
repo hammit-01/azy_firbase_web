@@ -9,23 +9,27 @@ body {
 body::after {
     content: "";
     position: fixed;
-    inset: -100px 0 0 0;
+    left: 0; right: 0;
+    top: -240px;
+    height: calc(100% + 240px);
     pointer-events: none;
     z-index: 9999;
     background-image:
-        radial-gradient(3px 3px at 20px 30px, rgba(255,255,255,.95) 50%, transparent 51%),
-        radial-gradient(2px 2px at 90px 120px, rgba(255,255,255,.9) 50%, transparent 51%),
-        radial-gradient(4px 4px at 160px 60px, rgba(255,255,255,.85) 50%, transparent 51%),
-        radial-gradient(2px 2px at 230px 170px, rgba(255,255,255,.9) 50%, transparent 51%),
-        radial-gradient(3px 3px at 60px 200px, rgba(255,255,255,.8) 50%, transparent 51%);
+        radial-gradient(3px 3px at 20px 30px, rgba(203,213,225,.95) 50%, transparent 51%),
+        radial-gradient(2px 2px at 90px 120px, rgba(203,213,225,.9) 50%, transparent 51%),
+        radial-gradient(4px 4px at 160px 60px, rgba(203,213,225,.85) 50%, transparent 51%),
+        radial-gradient(2px 2px at 230px 170px, rgba(203,213,225,.9) 50%, transparent 51%),
+        radial-gradient(3px 3px at 60px 200px, rgba(203,213,225,.8) 50%, transparent 51%);
     background-size: 260px 240px;
-    filter: drop-shadow(0 0 1px rgba(148,163,184,.9));
-    animation: xmas-snow 14s linear infinite;
     opacity: .8;
+    /* 렉 개선(2026-12-04): filter 제거 + background-position 대신 transform 이동
+       — GPU가 레이어만 옮겨서 매 프레임 화면 전체를 다시 그리지 않음 */
+    will-change: transform;
+    animation: xmas-snow 14s linear infinite;
 }
 @keyframes xmas-snow {
-    from { background-position: 0 0; }
-    to   { background-position: 60px 240px; }
+    from { transform: translateY(0); }
+    to   { transform: translateY(240px); }
 }
 @media (prefers-reduced-motion: reduce) {
     body::after { animation: none; }

@@ -196,6 +196,8 @@ function renderLoggedOut() {
 export function initLogin() {
     const stored = getStoredUser();
     if (stored) renderLoggedIn(stored);
+    // 로그인 전엔 시작화면(로그인 카드)만(2026-12-04, CSS body.logged-out)
+    document.body.classList.toggle("logged-out", !stored);
     applyRoleVisibility(stored?.권한);
 
     document.querySelector(".login-btn")?.addEventListener("click", (e) => {
@@ -230,6 +232,7 @@ export function initLogin() {
         }
 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+        document.body.classList.remove("logged-out");
         idInput.value = "";
         pwInput.value = "";
         renderLoggedIn(user);

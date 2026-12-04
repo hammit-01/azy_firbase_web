@@ -3171,3 +3171,23 @@ tr.insert-card .remove-insert-btn:hover {
 .copy-weight-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
 .copy-weight-label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; }
 .copy-weight-label input { margin: 0; cursor: pointer; }
+
+/* 로그인 전(2026-12-04) — body.logged-out이면 메뉴는 숨기고 로그인 버튼만 남김,
+   재고 박스 자리엔 안내 문구만. login.js initLogin/submitLogin이 클래스를 붙이고 뗀다. */
+body.logged-out .container > :not(.sticky-header):not(.table-container),
+body.logged-out .toolbar > :not(.login-btn):not(.login-popover),
+body.logged-out .table-container > * { display: none !important; }
+body.logged-out .table-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.07);
+}
+body.logged-out .table-container::before {
+    content: "🔒 로그인해 주세요";
+    font-size: 26px;
+    font-weight: 800;
+    color: #475569;
+}
