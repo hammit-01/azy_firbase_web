@@ -1120,9 +1120,8 @@ function managerRowColorClass(name) {
 // price=111999, weight=22.5. 거래처/단가/중량 모두 예약 테이블에 자체 컬럼이
 // 없어서 이 문자열 하나에 다 담아 파싱/재조합한다.
 export function clientPrefix(거래처) {
-    const s = String(거래처 ?? "");
-    const idx = s.indexOf(" ");
-    return idx === -1 ? s : s.slice(0, idx);
+    // 첫 칸 앞까지만 자르면 "12/9 정육점닷컴" 같은 띄어쓴 이름이 잘려서(2026-12-08) 단가·중량 토큰만 뺀다.
+    return String(거래처 ?? "").replace(/\s*\d[\d,]*\s*원/, "").replace(/\s*\d+(?:\.\d+)?\s*kg/i, "").trim();
 }
 export function parseUnitPrice(거래처) {
     const m = String(거래처 ?? "").match(/(\d[\d,]*)\s*원/);
