@@ -37,12 +37,15 @@ export async function subscribeData() {
 // moving_inventory 행 → 테이블에서 쓰는 형태로 변환. 출고창고 정보가 없으므로
 // "창고" 컬럼 자리에는 이동창고(도착지)를 그대로 넣는다. _isMoving으로 표시해서
 // table.js가 노란 배경을 입히고 체크박스를 비활성화(읽기 전용, CRUD 대상 아님)한다.
+const todayYmdKst = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "");
 function normalizeMovingRow(r) {
     return {
         id: `moving:${r.id}`,
         _rawId: r.id,
         _isMoving: true,
-        _isTomorrowMoving: r.비고 === "익일 이고",
+        // 내일 탭 행 구분 — id 앞 8자리가 탭 날짜(YYYYMMDD). 직배 등은 비고가 "12/8 소리소"라
+        // 비고 문구만으론 못 가림(2026-12-07).
+        _isTomorrowMoving: r.비고 === "익일 이고" || !String(r.id).startsWith(todayYmdKst() + "_"),
         상품명: r.상품명,
         브랜드: r.브랜드,
         등급: r.등급,
@@ -102,7 +105,7 @@ export async function fetchAllData() {
             const u = JSON.parse(localStorage.getItem("azy_login_user") || "null");
             previewEnabled = !!u?.권한;
         } catch {}
-        if (!previewEnabled) movingRows = movingRows.filter(r => r.메모 !== "익일 이고");
+        if (!previewEnabled) movingRows = movingRows.filter(r => !r._isTomorrowMoving);
 
         if (Date.now() - _yesterdayLoadedAt > 10 * 60 * 1000) {
             _yesterdayLoadedAt = Date.now();

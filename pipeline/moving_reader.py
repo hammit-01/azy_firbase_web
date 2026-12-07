@@ -1,5 +1,6 @@
 """이고(창고이동) 취합 시트 → moving_inventory 동기화용 리더."""
 import logging
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -110,10 +111,12 @@ def load_moving_rows(dt=None) -> list[dict]:
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과
             # 정확히 일치해야 동작한다(2026-08-26, row_note와 변수명이 같아서
             # 이 태그가 한 번도 실제로 안 붙던 버그 수정).
-            # 직배·싱싱배송·미트박스로 가는 이고는 수정사항 대신 매출처를 비고에(2026-12-07).
-            # 내일 탭은 "익일 이고" 문자열이 필터 기준이라 그대로 둔다.
-            "비고":    ((party if (to_wh.replace(" ", "") in _DIRECT_DESTS and party) else row_note)
-                        if is_today else "익일 이고"),
+            # 직배·싱싱배송·미트박스로 가는 이고는 비고에 "이고일자 매출처"(예: 12/8 소리소,
+            # 앞의 "전량"은 뺌, 2026-12-07). 그래서 내일 탭 구분은 비고 대신 id 앞의
+            # 탭 날짜(YYYYMMDD)로 한다(scheduler.py, firebase.js).
+            "비고":    (f"{dt.month}/{dt.day} {re.sub(r'^전량\s*', '', party)}"
+                        if (to_wh.replace(" ", "") in _DIRECT_DESTS and party)
+                        else (row_note if is_today else "익일 이고")),
         })
 
     # 같은 이고 요청이 시트에 행만 다르게 중복 입력된 경우 방지 — apply_moving_deductions는

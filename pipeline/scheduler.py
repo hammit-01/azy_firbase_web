@@ -6,6 +6,7 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -584,7 +585,8 @@ def run_jns_pipeline():
                         # 익일 미리보기 행("익일 이고")은 아직 오늘 차감 대상이 아니므로 제외.
                         cur.execute(
                             "SELECT 상품명, 브랜드, 등급, ESTNO, BL, 이력번호, 재고, 출고창고, 이동창고 "
-                            "FROM moving_inventory WHERE 비고 IS NULL OR 비고 != '익일 이고'"
+                            "FROM moving_inventory WHERE (비고 IS NULL OR 비고 != '익일 이고') AND id LIKE %s",
+                            (datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d") + "_%",)
                         )
                         current_moving = cur.fetchall()
                     apply_moving_deductions(conn, current_moving, deduct_targets=("inventory",))
@@ -677,7 +679,8 @@ def run_ace_pipeline():
                         # 익일 미리보기 행("익일 이고")은 아직 오늘 차감 대상이 아니므로 제외.
                         cur.execute(
                             "SELECT 상품명, 브랜드, 등급, ESTNO, BL, 이력번호, 재고, 출고창고, 이동창고 "
-                            "FROM moving_inventory WHERE 비고 IS NULL OR 비고 != '익일 이고'"
+                            "FROM moving_inventory WHERE (비고 IS NULL OR 비고 != '익일 이고') AND id LIKE %s",
+                            (datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y%m%d") + "_%",)
                         )
                         current_moving = cur.fetchall()
                     apply_moving_deductions(
