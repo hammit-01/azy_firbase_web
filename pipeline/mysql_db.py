@@ -586,6 +586,17 @@ def moving_row_key(row: dict) -> str:
     return "moving:" + hashlib.md5(raw.encode("utf-8")).hexdigest()[:16]
 
 
+def moving_client_label(row: dict) -> str:
+    """자동예약 거래처 — "이고일자 매출처"(예: 12/8 미트박스), 앞의 "전량"은 뺌(2026-12-07)."""
+    try:
+        _, mo, da = str(row.get("_tab_date", "")).split("-")
+        date = f"{int(mo)}/{int(da)}"
+    except ValueError:
+        date = ""
+    party = re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
+    return f"{date} {party}".strip()
+
+
 def auto_reserve_moving_rows(rows: list[dict]) -> int:
     """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 김혜미 앞으로 자동 예약
     (2026-12-07 사용자 요청). 거래처=시트 매출처, 출고일=탭 날짜.
@@ -641,7 +652,7 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
                     if existing:
                         log.info(f"  [이고 자동예약] 기존 예약({existing['홀딩']}) 있음 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
                         continue
-                product = dict(inv[0], 수량=qty, 거래처=row.get("매출처", ""),
+                product = dict(inv[0], 수량=qty, 거래처=moving_client_label(row),
                                담당자=AUTO_MOVING_MANAGER, 출고일=row.get("_tab_date", ""))
                 rec = create_reservation(conn, product)
                 with conn.cursor() as cur:
