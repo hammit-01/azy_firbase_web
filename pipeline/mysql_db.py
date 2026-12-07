@@ -694,6 +694,34 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
     return made
 
 
+def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
+    """창고 취합 이고 행(오늘+내일 탭) → 발주장(sales) 자동 추가(2026-12-08 사용자 요청).
+    출고일=탭 날짜라 내일 탭 행은 내일 발주장에 뜬다. id=md5(moving_row_key)로 고정해
+    한 번만 넣고 이후엔 안 건드림 — 직원이 고치거나 지운 행이 다시 덮이지 않게.
+    ponytail: 사용자가 지운 행은 같은 id로 다시 들어온다(삭제 기록 없음). 문제되면 삭제 시 id 기록."""
+    import hashlib
+    added = 0
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COALESCE(MAX(정렬순서), -1) + 1 AS next FROM sales")
+            order = cur.fetchone()["next"]
+            for row in rows:
+                party = re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
+                sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
+                cur.execute(
+                    "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (sid, (party or row.get("이동창고") or "")[:50], row.get("상품명", ""), row.get("브랜드", ""),
+                     row.get("등급", ""), row.get("ESTNO", ""), int(row.get("재고") or 0), row.get("BL", ""),
+                     row.get("출고창고", ""), ("이고→" + str(row.get("이동창고") or ""))[:50],
+                     row.get("_tab_date", ""), order),
+                )
+                if cur.rowcount:
+                    added += 1
+                    order += 1
+    return added
+
+
 def create_reservation(conn, product: dict) -> dict:
     """예약(홀딩) 생성 — 실재고와 예약을 분리하는 새 모델(2026-08-05 재설계).
 

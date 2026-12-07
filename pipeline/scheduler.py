@@ -542,6 +542,14 @@ def run_pipeline():
                         log.info(f"이고 자동예약 {made}건 생성")
                 except Exception as e:
                     log.warning(f"이고 자동예약 실패: {e}")
+                # 3-4. 이고 행 전부(출고 내려간 것 포함) 발주장에 한 번씩 추가(2026-12-08).
+                try:
+                    from pipeline.mysql_db import add_moving_rows_to_order_sheet
+                    added = add_moving_rows_to_order_sheet(moving_rows + moving_rows_next)
+                    if added:
+                        log.info(f"이고 → 발주장 {added}건 추가")
+                except Exception as e:
+                    log.warning(f"이고 발주장 추가 실패: {e}")
 
             # 홀딩 취합 시트 자동 처리는 비활성화함(2026-08-05, 사용자 요청 —
             # 유령 홀딩/신규 요청 무한 스킵 사고 이후 자동 반영 자체를 중단).
