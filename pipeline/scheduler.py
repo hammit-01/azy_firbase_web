@@ -517,12 +517,24 @@ def run_pipeline():
                     remaining_rows = apply_moving_deductions(
                         conn, moving_rows, deduct_targets=("azy_inventory",), deduct_warehouses=deduct_warehouses
                     )
+                    # 당일 탭에서 출고증이 채워진 행 = 출고 내려감 → 재고장 이고 표시에서 내림
+                    # (2026-12-07). 내일 탭 행은 _shipped가 항상 False라 그대로 보인다.
+                    shipped_rows = [r for r in moving_rows if r.get("_shipped")]
+                    remaining_rows = [r for r in remaining_rows if not r.get("_shipped")]
                     sync_moving_inventory(conn, remaining_rows + moving_rows_next)
             except Exception as e:
                 log.warning(f"이고 동기화 실패: {e}")
             else:
-                # 3-2. 이고 행 중 재고장과 매칭되는 건 로봇2 앞으로 자동 예약(2026-12-07).
-                # 입고 완료로 빠진 행은 제외(remaining만), 내일 탭은 출고일=내일로 미리 예약.
+                # 3-2. 출고 내려간 당일 이고 행의 로봇2 자동예약 완료 처리(2026-12-07).
+                try:
+                    from pipeline.mysql_db import complete_shipped_moving_reservations
+                    done = complete_shipped_moving_reservations(shipped_rows)
+                    if done:
+                        log.info(f"이고 출고완료 {done}건 예약 완료 처리")
+                except Exception as e:
+                    log.warning(f"이고 출고완료 처리 실패: {e}")
+                # 3-3. 이고 행 중 재고장과 매칭되는 건 로봇2 앞으로 자동 예약(2026-12-07).
+                # 입고 완료·출고 내려간 행은 제외(remaining만), 내일 탭은 출고일=내일로 미리 예약.
                 try:
                     from pipeline.mysql_db import auto_reserve_moving_rows
                     made = auto_reserve_moving_rows(remaining_rows + moving_rows_next)

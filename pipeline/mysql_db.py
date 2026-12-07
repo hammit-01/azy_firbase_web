@@ -597,6 +597,31 @@ def moving_client_label(row: dict) -> str:
     return f"{date} {party}".strip()
 
 
+def complete_shipped_moving_reservations(rows: list[dict]) -> int:
+    """당일 탭 이고 행 중 출고증이 채워진(=출고 내려간, row["_shipped"]) 행의 자동예약
+    (uid=moving_row_key)을 완료 처리(2026-12-07). 내일 탭 행은 _shipped가 항상 False라
+    안 건드린다. 자동예약이 아닌 다른 담당자 예약은 손대지 않는다."""
+    done = 0
+    for row in rows:
+        if not row.get("_shipped"):
+            continue
+        key = moving_row_key(row)
+        try:
+            with get_conn() as conn:
+                with conn.cursor() as cur:
+                    ids = []
+                    for t in ("holding_records", "azy_holding_records"):
+                        cur.execute(f"SELECT id FROM {t} WHERE uid=%s AND status='ACTIVE'", (key,))
+                        ids += [r["id"] for r in cur.fetchall()]
+                for rec_id in ids:
+                    if complete_reservation(conn, rec_id):
+                        done += 1
+                        log.info(f"  [이고 출고완료] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 완료 처리")
+        except Exception as e:
+            log.warning(f"  [이고 출고완료] 실패: {row.get('BL')} — {e}")
+    return done
+
+
 def auto_reserve_moving_rows(rows: list[dict]) -> int:
     """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 AUTO_MOVING_MANAGER(로봇2) 앞으로 자동 예약
     (2026-12-07 사용자 요청). 거래처=시트 매출처, 출고일=탭 날짜.
