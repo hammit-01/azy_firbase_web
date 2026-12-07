@@ -596,7 +596,7 @@ def moving_client_label(row: dict) -> str:
         date = ""
     # 미트박스/싱싱배송은 매출처 대신 이동창고 이름, 직배 등은 매출처(2026-12-07 공지 기준)
     dest = str(row.get("이동창고") or "").replace(" ", "")
-    name = dest if dest in ("미트박스", "싱싱배송") else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
+    name = dest if dest in ("미트박스", "싱싱배송") else (re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip()) or dest)
     return f"{date} {name}".strip()
 
 
