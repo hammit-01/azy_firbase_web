@@ -636,7 +636,7 @@ export function reservationListItemsHtml(reservations) {
             <div class="reservation-list-item">
                 <span class="rl-badge ${badgeCls[r.구분] || ""}">${safeValue(r.구분) || "예약"}</span>
                 <span class="rl-field rl-field-strong">${safeValue(r.담당자) || "(미지정)"}</span>
-                <span class="rl-field">${r.수량내림 && r.원수량 ? `<span class="qty-dropped">${safeValue(r.원수량)}</span>` : safeValue(r.수량)}박스</span>
+                <span class="rl-field">${r.수량내림 && r.원수량 ? `<span class="qty-dropped">${safeValue(r.원수량)}박스 (내림)</span>` : `${safeValue(r.수량)}박스`}</span>
                 ${unitPrice !== null ? `<span class="rl-field">${formatUnitPrice(unitPrice)}원</span>` : ""}
                 ${weight !== null ? `<span class="rl-field">${formatWeight(weight)}kg</span>` : ""}
                 <span class="rl-field">${safeValue(r.출고일) || safeValue(r.홀딩일자) || "-"}</span>
