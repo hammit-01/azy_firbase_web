@@ -521,7 +521,7 @@ def run_pipeline():
             except Exception as e:
                 log.warning(f"이고 동기화 실패: {e}")
             else:
-                # 3-2. 이고 행 중 재고장과 매칭되는 건 김혜미 앞으로 자동 예약(2026-12-07).
+                # 3-2. 이고 행 중 재고장과 매칭되는 건 로봇2 앞으로 자동 예약(2026-12-07).
                 # 입고 완료로 빠진 행은 제외(remaining만), 내일 탭은 출고일=내일로 미리 예약.
                 try:
                     from pipeline.mysql_db import auto_reserve_moving_rows

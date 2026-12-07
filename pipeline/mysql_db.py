@@ -574,7 +574,7 @@ def apply_moving_deductions(conn, moving_rows: list[dict], deduct_targets=("inve
     return remaining
 
 
-AUTO_MOVING_MANAGER = "김혜미"
+AUTO_MOVING_MANAGER = "로봇2"  # 2026-12-07 김혜미 → 로봇2
 
 
 def moving_row_key(row: dict) -> str:
@@ -598,7 +598,7 @@ def moving_client_label(row: dict) -> str:
 
 
 def auto_reserve_moving_rows(rows: list[dict]) -> int:
-    """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 김혜미 앞으로 자동 예약
+    """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 AUTO_MOVING_MANAGER(로봇2) 앞으로 자동 예약
     (2026-12-07 사용자 요청). 거래처=시트 매출처, 출고일=탭 날짜.
 
     - 매칭: BL+출고창고+ESTNO+등급이 같은 재고 행이 정확히 1건일 때만. 애매하면 건너뜀.
