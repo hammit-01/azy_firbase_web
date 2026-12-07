@@ -1205,7 +1205,7 @@ function reservationCardHtml(r, isSalesPage = false) {
                 ${safeValue(r.ESTNO)  ? `<span class="s-tag">${safeValue(r.ESTNO)}</span>`  : ""}
             </div>
             <div class="mc-hero">
-                <div class="mc-qty">${r.수량내림 && r.원수량 ? `<span class="qty-dropped">${safeValue(r.원수량)}</span>` : (safeValue(r.수량) || 0)}<span class="mc-qty-unit">박스${!isSalesPage && r.수량내림 && r.원수량 ? " (내림)" : ""}</span></div>
+                <div class="mc-qty">${r.수량내림 && r.원수량 ? `<span class="qty-dropped">${safeValue(r.원수량)}</span>` : (safeValue(r.수량) || 0)}<span class="mc-qty-unit">박스${r.수량내림 && r.원수량 ? " (내림)" : ""}</span></div>
             </div>
             <div class="mc-info">
                 <div class="mc-row"><span class="mc-label">담당자</span>${safeValue(r.담당자) || "(미지정)"}</div>
@@ -1260,7 +1260,7 @@ function reservationRowHtml(r, isSalesPage = false) {
     // 구분) 보여준다 — 실제 DB 수량은 0이라 가용재고 계산엔 안 잡히지만,
     // 화면엔 원래 수량이 빨갛게 표시되는 것으로 "내림된 건"임을 나타낸다.
     const qtyDisplay = r.수량내림 && r.원수량
-        ? `<span class="qty-dropped">${safeValue(r.원수량)}${isSalesPage ? "" : " (내림)"}</span>`
+        ? `<span class="qty-dropped">${safeValue(r.원수량)} (내림)</span>`
         : safeValue(r.수량);
     const qtyCell = canInlineEdit
         ? `<td class="sales-qty-cell" data-id="${r.id}" data-value="${safeValue(r.수량) || 0}" title="더블클릭해서 수정">${qtyDisplay}</td>`
