@@ -6,6 +6,9 @@ import pymysql
 import pymysql.cursors
 from contextlib import contextmanager
 from dbutils.pooled_db import PooledDB
+import logging
+
+log = logging.getLogger("mysql_db")
 
 _PASSWORD = os.environ.get("MYSQL_PASSWORD")
 if not _PASSWORD:
@@ -569,6 +572,87 @@ def apply_moving_deductions(conn, moving_rows: list[dict], deduct_targets=("inve
         # 계속하고 출고창고 재고는 건드리지 않는다.
 
     return remaining
+
+
+AUTO_MOVING_MANAGER = "김혜미"
+
+
+def moving_row_key(row: dict) -> str:
+    """이고 행 → 자동예약 중복 방지 키. 시트 행 번호는 행 삽입 시 밀려서 못 쓰고
+    내용(탭 날짜+상품/BL/창고/수량/매출처)으로 만든다. uid 칸(varchar 50)에 저장."""
+    import hashlib
+    raw = "|".join(str(row.get(k, "")) for k in
+                   ("_tab_date", "상품명", "BL", "ESTNO", "등급", "출고창고", "이동창고", "재고", "매출처"))
+    return "moving:" + hashlib.md5(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def auto_reserve_moving_rows(rows: list[dict]) -> int:
+    """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 김혜미 앞으로 자동 예약
+    (2026-12-07 사용자 요청). 거래처=시트 매출처, 출고일=탭 날짜.
+
+    - 매칭: BL+출고창고+ESTNO+등급이 같은 재고 행이 정확히 1건일 때만. 애매하면 건너뜀.
+    - 한 행당 한 번만: uid에 moving_row_key를 넣고, 같은 키가 예약/출고 어디든(취소
+      포함) 있으면 다시 안 건다 — 사람이 취소한 건이 매 사이클 되살아나지 않게.
+    - 이고 차감은 2026-08-31부터 꺼져 있어(apply_moving_deductions) 가용재고에서
+      이중으로 빠지지 않는다.
+    - 행마다 별도 트랜잭션 — 한 건 실패가 다른 건을 되돌리지 않게."""
+    made = 0
+    for row in rows:
+        bl = str(row.get("BL") or "").strip()
+        qty = int(row.get("재고") or 0)
+        if not bl or qty <= 0 or row.get("이력번호"):
+            continue  # BL 없는 "출고분" 행 등은 매칭 불가
+        key = moving_row_key(row)
+        try:
+            with get_conn() as conn:
+                with conn.cursor() as cur:
+                    for t in ("holding_records", "azy_holding_records", "outbound"):
+                        cur.execute(f"SELECT 1 FROM {t} WHERE uid=%s LIMIT 1", (key,))
+                        if cur.fetchone():
+                            break
+                    else:
+                        t = None
+                    if t:
+                        continue  # 이미 걸었던 행
+                    table = _table_for_warehouse(row["출고창고"])
+                    cur.execute(
+                        f"SELECT 상품명, 브랜드, 등급, ESTNO, BL, 창고, COALESCE(상태,'') AS 상태, "
+                        f"COALESCE(유통기한,'') AS 유통기한, COALESCE(평중,0) AS 평중 FROM {table} "
+                        f"WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
+                        (bl, row["출고창고"], row.get("ESTNO", ""), row.get("등급", "")),
+                    )
+                    inv = cur.fetchall()
+                    if len(inv) != 1:
+                        log.info(f"  [이고 자동예약] 매칭 {len(inv)}건 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
+                        continue
+                    # 같은 재고에 같은 수량 예약/출고가 이미 있으면(창고이동 등록 때 생긴 제갈준
+                    # 예약 등) 이중으로 안 건다(2026-12-07 사용자 결정). 내린 건(원수량)도 포함.
+                    cur.execute(f"SELECT pk, id FROM {table} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s "
+                                f"AND 수집일 != ''", (bl, row["출고창고"], row.get("ESTNO", ""), row.get("등급", "")))
+                    src = cur.fetchone()
+                    pk = src["pk"] or src["id"]
+                    hr_table = "holding_records" if table == "inventory" else "azy_holding_records"
+                    cur.execute(
+                        f"SELECT 홀딩 FROM {hr_table} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) "
+                        f"UNION ALL SELECT 홀딩 FROM outbound WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) LIMIT 1",
+                        (pk, qty, qty, pk, qty, qty),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        log.info(f"  [이고 자동예약] 기존 예약({existing['홀딩']}) 있음 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
+                        continue
+                product = dict(inv[0], 수량=qty, 거래처=row.get("매출처", ""),
+                               담당자=AUTO_MOVING_MANAGER, 출고일=row.get("_tab_date", ""))
+                rec = create_reservation(conn, product)
+                with conn.cursor() as cur:
+                    cur.execute(f"UPDATE {rec['table']} SET uid=%s WHERE id=%s", (key, rec["id"]))
+                made += 1
+                log.info(f"  [이고 자동예약] {bl} {row['출고창고']} {qty}박스 → {product['거래처']} ({product['출고일']})")
+        except ValueError as e:
+            log.info(f"  [이고 자동예약] 건너뜀: {bl} {row['출고창고']} {qty}박스 — {e}")
+        except Exception as e:
+            log.warning(f"  [이고 자동예약] 실패: {bl} {row['출고창고']} — {e}")
+    return made
 
 
 def create_reservation(conn, product: dict) -> dict:

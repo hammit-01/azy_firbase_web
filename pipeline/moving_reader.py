@@ -103,6 +103,8 @@ def load_moving_rows(dt=None) -> list[dict]:
             "이력번호": history_last4,
             "출고창고": str(row.get(_COL["warehouse"], "") or "").strip(),
             "이동창고": to_wh,
+            "매출처":  party,
+            "_tab_date": dt.strftime("%Y-%m-%d"),  # 자동예약 출고일·중복키용(DB엔 안 들어감)
             # 오늘 탭은 시트의 "수정사항" 메모를 그대로 노출(기존 동작 유지),
             # 내일 탭은 이 메모를 덮고 "익일 이고" 태그로 확정 — scheduler.py의
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과

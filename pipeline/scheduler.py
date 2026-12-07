@@ -519,6 +519,16 @@ def run_pipeline():
                     sync_moving_inventory(conn, remaining_rows + moving_rows_next)
             except Exception as e:
                 log.warning(f"이고 동기화 실패: {e}")
+            else:
+                # 3-2. 이고 행 중 재고장과 매칭되는 건 김혜미 앞으로 자동 예약(2026-12-07).
+                # 입고 완료로 빠진 행은 제외(remaining만), 내일 탭은 출고일=내일로 미리 예약.
+                try:
+                    from pipeline.mysql_db import auto_reserve_moving_rows
+                    made = auto_reserve_moving_rows(remaining_rows + moving_rows_next)
+                    if made:
+                        log.info(f"이고 자동예약 {made}건 생성")
+                except Exception as e:
+                    log.warning(f"이고 자동예약 실패: {e}")
 
             # 홀딩 취합 시트 자동 처리는 비활성화함(2026-08-05, 사용자 요청 —
             # 유령 홀딩/신규 요청 무한 스킵 사고 이후 자동 반영 자체를 중단).
