@@ -248,7 +248,8 @@ var B_UNIFIED_HEADERS = [
     '이고창고',
     '수정사항',
     '처리',
-    '매출처'
+    '매출처',
+    '출고증'
 ];
 
 // (2026-12-07) 이고분 선별 기준 — 이고 체크 대신 배차자/키워드로 거름
@@ -273,7 +274,8 @@ var B_SOURCES = [
             cancel: '취소',
             done: '처리',
             dispatcher: '배차자',
-            party: '매출처'
+            party: '매출처',
+            slip: '출고증'
         }
     }
 ];
@@ -306,7 +308,8 @@ function B_buildColumnIndex(source, headerRow) {
         cancel: col('cancel'),
         done: col('done'),
         dispatcher: col('dispatcher'),
-        party: col('party')
+        party: col('party'),
+        slip: col('slip')
     };
 }
 
@@ -369,7 +372,8 @@ function B_extractTodayRows(source, date) {
             c.to_warehouse >= 0 ? row[c.to_warehouse] : '',
             c.remark >= 0 ? row[c.remark] : '',
             c.done >= 0 ? row[c.done] : '',
-            c.party >= 0 ? row[c.party] : ''
+            c.party >= 0 ? row[c.party] : '',
+            c.slip >= 0 ? row[c.slip] : ''
         ]);
     }
 
