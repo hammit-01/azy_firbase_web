@@ -616,6 +616,19 @@ def complete_shipped_moving_reservations(rows: list[dict]) -> int:
                     for t in ("holding_records", "azy_holding_records"):
                         cur.execute(f"SELECT id FROM {t} WHERE uid=%s AND status='ACTIVE'", (key,))
                         ids += [r["id"] for r in cur.fetchall()]
+                    # 예약 후 시트 행이 고쳐지면(매출처·이동창고 등) 키가 달라져 못 찾는다(2026-12-08 실제 6건).
+                    # 그땐 같은 재고(BL+창고)·같은 수량·같은 출고일의 로봇2 예약으로 찾는다.
+                    if not ids and row.get("BL"):
+                        inv = _table_for_warehouse(row.get("출고창고", ""))
+                        hr = "holding_records" if inv == "inventory" else "azy_holding_records"
+                        cur.execute(
+                            f"SELECT h.id FROM {hr} h JOIN {inv} i ON h.pk IN (i.pk, i.id) "
+                            f"WHERE h.홀딩=%s AND h.status='ACTIVE' AND h.출고일=%s AND h.수량=%s "
+                            f"AND i.BL=%s AND i.창고=%s LIMIT 1",
+                            (AUTO_MOVING_MANAGER, row.get("_tab_date", ""), int(row.get("재고") or 0),
+                             row["BL"], row.get("출고창고", "")),
+                        )
+                        ids += [r["id"] for r in cur.fetchall()]
                 for rec_id in ids:
                     if complete_reservation(conn, rec_id):
                         done += 1
