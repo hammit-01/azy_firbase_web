@@ -19,9 +19,13 @@ _COL = {
     "to_warehouse": "이고창고",
     "note":         "수정사항",
     "processed":    "처리",
+    "party":        "매출처",  # 2026-12-07 Apps Script가 이고_ 탭 끝에 추가
 }
 
 _TRUTHY = (True, "TRUE", "true", "True", 1, "1")
+
+# 창고가 아니라 바로 거래처로 나가는 "이동창고" — 이 경우 재고장 비고에 매출처를 보여준다(2026-12-07)
+_DIRECT_DESTS = ("직배", "싱싱배송", "미트박스")
 
 
 def _tab_name(dt=None) -> str:
@@ -85,6 +89,8 @@ def load_moving_rows(dt=None) -> list[dict]:
         # (2026-08-04, 사용자 설명으로 도입).
         row_note = str(row.get(_COL["note"], "") or "").strip()
         history_last4 = row_note[-4:] if ("출고분" in bl and row_note) else ""
+        to_wh = str(row.get(_COL["to_warehouse"], "") or "").strip()
+        party = str(row.get(_COL["party"], "") or "").strip()
 
         result.append({
             "id":     f"{today}_{i}",
@@ -96,13 +102,16 @@ def load_moving_rows(dt=None) -> list[dict]:
             "BL":     bl,
             "이력번호": history_last4,
             "출고창고": str(row.get(_COL["warehouse"], "") or "").strip(),
-            "이동창고": str(row.get(_COL["to_warehouse"], "") or "").strip(),
+            "이동창고": to_wh,
             # 오늘 탭은 시트의 "수정사항" 메모를 그대로 노출(기존 동작 유지),
             # 내일 탭은 이 메모를 덮고 "익일 이고" 태그로 확정 — scheduler.py의
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과
             # 정확히 일치해야 동작한다(2026-08-26, row_note와 변수명이 같아서
             # 이 태그가 한 번도 실제로 안 붙던 버그 수정).
-            "비고":    row_note if is_today else "익일 이고",
+            # 직배·싱싱배송·미트박스로 가는 이고는 수정사항 대신 매출처를 비고에(2026-12-07).
+            # 내일 탭은 "익일 이고" 문자열이 필터 기준이라 그대로 둔다.
+            "비고":    ((party if (to_wh.replace(" ", "") in _DIRECT_DESTS and party) else row_note)
+                        if is_today else "익일 이고"),
         })
 
     # 같은 이고 요청이 시트에 행만 다르게 중복 입력된 경우 방지 — apply_moving_deductions는
