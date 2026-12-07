@@ -1108,8 +1108,8 @@ def _today_iso() -> str:
 
 
 # 타창고매출현황에 안 나오는 담당자(출고일이 와도 outbound로 안 넘기고, 목록에서도 제외).
-# 2026-11-24 "로봇" 추가.
-_SALES_HIDDEN_MANAGERS = "('제갈준','박성찬','로봇')"
+# 2026-11-24 "로봇", 2026-12-07 "로봇2"(이고 자동예약) 추가.
+_SALES_HIDDEN_MANAGERS = "('제갈준','박성찬','로봇','로봇2')"
 
 
 def migrate_due_reservations_to_outbound(conn) -> int:
