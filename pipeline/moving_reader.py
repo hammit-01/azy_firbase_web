@@ -4,6 +4,8 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from pipeline.mysql_db import moving_client_label
+
 log = logging.getLogger("moving_reader")
 
 SHEET_ID  = "1z7nYU9lfQT7d5boRwiU-zttwx90uVlUw2Y77Ydok6LY"  # 2026-08-03, "창고 이고"+"창고 홀딩" 통합된 "창고 취합"으로 교체
@@ -114,11 +116,11 @@ def load_moving_rows(dt=None) -> list[dict]:
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과
             # 정확히 일치해야 동작한다(2026-08-26, row_note와 변수명이 같아서
             # 이 태그가 한 번도 실제로 안 붙던 버그 수정).
-            # 직배·싱싱배송·미트박스로 가는 이고는 비고에 "이고일자 매출처"(예: 12/8 소리소,
-            # 앞의 "전량"은 뺌, 2026-12-07). 그래서 내일 탭 구분은 비고 대신 id 앞의
-            # 탭 날짜(YYYYMMDD)로 한다(scheduler.py, firebase.js).
-            "비고":    (f"{dt.month}/{dt.day} {re.sub(r'^전량\s*', '', party)}"
-                        if (to_wh.replace(" ", "") in _DIRECT_DESTS and party)
+            # 직배는 비고에 "이고일자 매출처"(예: 12/8 소리소, "전량" 뺌), 미트박스·싱싱배송은
+            # "이고일자 이동창고"(예: 12/8 미트박스) — 자동예약 거래처와 같은 규칙(moving_client_label).
+            # 그래서 내일 탭 구분은 비고 대신 id 앞의 탭 날짜(YYYYMMDD)로 한다(scheduler.py, firebase.js).
+            "비고":    (moving_client_label({"_tab_date": dt.strftime("%Y-%m-%d"), "이동창고": to_wh, "매출처": party})
+                        if (to_wh.replace(" ", "") in _DIRECT_DESTS and (party or to_wh.replace(" ", "") != "직배"))
                         else (row_note if is_today else "익일 이고")),
         })
 
