@@ -112,6 +112,7 @@ def load_moving_rows(dt=None) -> list[dict]:
             "_tab_date": dt.strftime("%Y-%m-%d"),  # 자동예약 출고일·중복키용(DB엔 안 들어감)
             # 당일 탭 + 출고증 채워짐 = 출고 내려감. 내일 탭은 출고증이 있어도 아님(2026-12-07 사용자 규칙).
             "_shipped": is_today and bool(str(row.get(_COL["slip"], "") or "").strip()),
+            "출고증": str(row.get(_COL["slip"], "") or "").strip(),  # 발주장 출고증 칸(2026-12-08)
             # 시트에서 취소된 행 — 발주장 취소 표시에만 쓰고 재고장·예약에는 안 넘긴다(scheduler.py).
             "_cancelled": row.get(_COL["cancel"]) in _TRUTHY,
             # 오늘 탭은 시트의 "수정사항" 메모를 그대로 노출(기존 동작 유지),

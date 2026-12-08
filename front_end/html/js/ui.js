@@ -403,7 +403,7 @@ export function showOrderSheetInsertModal() {
     return new Promise(resolve => {
         const rowFieldsHtml = () => `
             <div class="edit-reservation-form">
-                <label class="mi-field-xs">순서<input type="text" class="mi-order"></label>
+                <label class="mi-field-xs">출고증<input type="text" class="mi-order"></label>
                 <label class="mi-field-md">거래처${clientAutocomplete("mi-client")}</label>
                 <label class="mi-field-lg">품목<input type="text" class="mi-name" placeholder="상품명"></label>
                 <label class="mi-field-md">브랜드<input type="text" class="mi-brand"></label>

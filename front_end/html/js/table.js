@@ -2382,7 +2382,7 @@ export async function renderOrderSheetTab() {
             </colgroup>
             <thead>
                 <tr>
-                    <th></th><th>순서</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
+                    <th></th><th>출고증</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
                     <th>박스</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>메모</th><th></th>
                 </tr>
             </thead>
