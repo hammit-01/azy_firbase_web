@@ -1497,7 +1497,7 @@ function sortArrow(sortColumns, key) {
 // 타창고매출현황 전용(2026-08-25) — 예약현황은 이미 자체 담당자 그룹핑
 // 드롭다운이 있어서 안 켬.
 // brandField: 두 번째 필터가 볼 칸(발주장은 "거래처", 2026-12-08). id는 그대로 *-brand-filter.
-function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false, brandField = "브랜드" }) {
+function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false, brandField = "브랜드", brandLabel = brandField }) {
     const warehouses = [...new Set(rows.map(r => r.창고).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const brands = [...new Set(rows.map(r => r[brandField]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const managers = showManagerFilter
@@ -1514,7 +1514,7 @@ function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, bran
             ${warehouses.map(w => `<option value="${w}" ${w === warehouse ? "selected" : ""}>${WH_DISPLAY_NAME[w] ?? w}</option>`).join("")}
         </select>
         <select id="${idPrefix}-brand-filter" class="reservations-filter-select">
-            <option value="">${brandField} 전체</option>
+            <option value="">${brandLabel} 전체</option>
             ${brands.map(b => `<option value="${b}" ${b === brand ? "selected" : ""}>${b}</option>`).join("")}
         </select>
         <input type="text" id="${idPrefix}-search" class="search-input" placeholder="검색(담당자/상품명/브랜드/등급/ESTNO/BL/창고/거래처/비고)" value="${attrEscape(search || "")}">
@@ -2293,11 +2293,9 @@ function orderSheetRowHtml(r) {
             ${editableCell("등급", r.등급)}
             ${editableCell("ESTNO", r.ESTNO)}
             ${editableCell("수량", r.수량, "number")}
-            ${editableCell("단가", r.단가, "number")}
             ${editableCell("BL", r.BL)}
             ${editableCell("창고", r.창고)}
             ${editableCell("비고", r.비고)}
-            ${editableCell("배송", r.배송, "autocomplete-driver")}
             ${checkbox("전표")}
             ${checkbox("배송취소")}
             ${editableCell("메모", r.메모)}
@@ -2338,19 +2336,19 @@ export async function renderOrderSheetTab() {
     // 적용 전 rows 기준.
     const filterControlsHtml = reservationFilterControlsHtml({
         idPrefix: "order-sheet", rows,
-        search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetClientFilter, brandField: "거래처",
+        search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetNoteFilter, brandField: "비고", brandLabel: "구분",
     });
     const drivers = [...new Set(rows.map(r => r.배송).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     // 구분(비고 칸, 2026-12-08 열 이름 변경) 필터 — 이고 행은 이동창고 이름이 들어 있음
-    const notes = [...new Set(rows.map(r => r.비고).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+    const clients = [...new Set(rows.map(r => r.거래처).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const driverFilterHtml = `
         <select id="order-sheet-driver-filter" class="reservations-filter-select">
             <option value="">배송 전체</option>
             ${drivers.map(d => `<option value="${d}" ${d === state.orderSheetDriverFilter ? "selected" : ""}>${d}</option>`).join("")}
         </select>
-        <select id="order-sheet-note-filter" class="reservations-filter-select">
-            <option value="">구분 전체</option>
-            ${notes.map(n => `<option value="${attrEscape(n)}" ${n === state.orderSheetNoteFilter ? "selected" : ""}>${n}</option>`).join("")}
+        <select id="order-sheet-client-filter" class="reservations-filter-select">
+            <option value="">거래처 전체</option>
+            ${clients.map(n => `<option value="${attrEscape(n)}" ${n === state.orderSheetClientFilter ? "selected" : ""}>${n}</option>`).join("")}
         </select>
     `;
     rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, "", "");
@@ -2384,11 +2382,9 @@ export async function renderOrderSheetTab() {
                 <col style="width:5%">  <!--등급-->
                 <col style="width:5%">  <!--EST-->
                 <col style="width:5%">  <!--박스-->
-                <col style="width:6%">  <!--단가-->
                 <col style="width:12%"> <!--BL-->
                 <col style="width:6%">  <!--창고-->
                 <col style="width:6%">  <!--비고-->
-                <col style="width:7%">  <!--배송-->
                 <col style="width:3%">  <!--전표-->
                 <col style="width:3%">  <!--취소-->
                 <col style="width:6%">  <!--메모-->
@@ -2397,7 +2393,7 @@ export async function renderOrderSheetTab() {
             <thead>
                 <tr>
                     <th></th><th>순서</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
-                    <th>박스</th><th>단가</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>배송</th><th>전표</th><th>취소</th><th>메모</th><th></th>
+                    <th>박스</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>전표</th><th>취소</th><th>메모</th><th></th>
                 </tr>
             </thead>
             <tbody class="order-sheet-tbody">${rowsHtml}</tbody>

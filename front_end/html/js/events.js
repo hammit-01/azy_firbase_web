@@ -343,7 +343,7 @@ async function exportTable(filenamePrefix, headers, rows) {
 // 화살표 이동, 붙여넣기 열 계산 전부 이 배열 기준). 체크박스 칸(출고/계근/
 // 상치/전표/배송취소)은 이 목록 대상이 아니다.
 // =========================
-const ORDER_SHEET_EDITABLE_FIELDS = ["순서", "거래처", "상품명", "브랜드", "등급", "ESTNO", "수량", "단가", "BL", "창고", "비고", "배송", "메모"];
+const ORDER_SHEET_EDITABLE_FIELDS = ["순서", "거래처", "상품명", "브랜드", "등급", "ESTNO", "수량", "BL", "창고", "비고", "메모"];  // 배송·단가 열 제거(2026-12-08)
 
 // Tab으로 이동하는 동안은 서버에 저장하지 않고 이 버퍼에만 쌓아뒀다가, Enter나
 // 다른 칸/행으로 완전히 벗어날 때(그 칸의 blur) 한 번에 저장한다(사용자 요청 —
@@ -933,15 +933,15 @@ export function bindEvents() {
             renderOrderSheetTab();
         }
         if (e.target.id === "order-sheet-brand-filter") {
-            state.orderSheetClientFilter = e.target.value;  // 발주장은 브랜드 대신 거래처 필터(2026-12-08)
+            state.orderSheetNoteFilter = e.target.value;  // 발주장은 이 자리가 구분 필터(2026-12-08)
             renderOrderSheetTab();
         }
         if (e.target.id === "order-sheet-driver-filter") {
             state.orderSheetDriverFilter = e.target.value;
             renderOrderSheetTab();
         }
-        if (e.target.id === "order-sheet-note-filter") {
-            state.orderSheetNoteFilter = e.target.value;
+        if (e.target.id === "order-sheet-client-filter") {
+            state.orderSheetClientFilter = e.target.value;
             renderOrderSheetTab();
         }
         if (e.target.id === "changes-warehouse-filter") {
