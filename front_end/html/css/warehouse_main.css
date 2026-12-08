@@ -279,12 +279,16 @@ th.sortable {
     transition: background 0.15s;
 }
 
+/* 재고장 표 제목 칸에 헤더색을 직접 준다(2026-12-08) — 반투명 호버만 있으면 열 제목에 마우스를
+   올린 채 새로고침할 때 크롬이 sticky 헤더 바탕을 빼고 그려 그 칸만 회색이 되던 문제. */
+.table-wrap thead th { background-color: #475569; }  /* 재고장 헤더 칸 배경 - 남색(thead와 동일) */
+
 th.sortable:hover {
-    background: rgba(0,0,0,0.1);  /* 정렬가능 헤더 호버 배경 - 옅은 검정 오버레이 */
+    background-image: linear-gradient(rgba(0,0,0,0.1), rgba(0,0,0,0.1));  /* 정렬가능 헤더 호버 - 옅은 검정 덧칠 */
 }
 
 th.sort-active {
-    background: rgba(0,0,0,0.18);  /* 정렬 활성 헤더 배경 - 검정 오버레이(진하게) */
+    background-image: linear-gradient(rgba(0,0,0,0.18), rgba(0,0,0,0.18));  /* 정렬 활성 헤더 - 검정 덧칠(진하게) */
 }
 
 
