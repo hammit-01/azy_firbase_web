@@ -670,9 +670,16 @@ def _match_moving_inventory(cur, table: str, row: dict, cols: str = "pk, id") ->
     q = f"SELECT {cols} FROM {table} WHERE BL=%s AND 창고 {{}} AND ESTNO=%s AND 등급=%s AND 수집일 != ''"
     cur.execute(q.format("= %s"), args)
     found = cur.fetchall()
+    cond = "= %s"
     if not found and args[1]:
-        cur.execute(q.format("LIKE CONCAT(%s, '%%')"), args)
+        cond = "LIKE CONCAT(%s, '%%')"
+        cur.execute(q.format(cond), args)
         found = cur.fetchall()
+    # 같은 BL·EST·등급에 상품이 여럿이면(사태(앞)/사태(뒤), 2026-12-08) 상품명(띄어쓰기 무시)으로 한 번 더 좁힌다
+    name = re.sub(r"\s+", "", str(row.get("상품명") or ""))
+    if len(found) > 1 and name:
+        cur.execute(q.format(cond) + " AND REPLACE(상품명, ' ', '')=%s", (*args, name))
+        found = cur.fetchall() or found
     return found
 
 
