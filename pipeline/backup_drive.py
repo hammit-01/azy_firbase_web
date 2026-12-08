@@ -23,11 +23,11 @@ _INVENTORY_SQL = """
     SELECT i.*, COALESCE(r.예약재고, 0) + COALESCE(ob_today.당일출고재고, 0) AS 예약수량,
            i.재고 - COALESCE(r.예약재고, 0) - COALESCE(ob.출고수량, 0) AS 가용재고
     FROM {inv} i
-    LEFT JOIN (SELECT pk, CAST(SUM(수량) AS SIGNED) AS 예약재고 FROM {hold}
+    LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 예약재고 FROM {hold}
                WHERE status='ACTIVE' GROUP BY pk) r ON i.id = r.pk
-    LEFT JOIN (SELECT pk, CAST(SUM(수량) AS SIGNED) AS 출고수량 FROM outbound
+    LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 출고수량 FROM outbound
                WHERE status='ACTIVE' GROUP BY pk) ob ON i.id = ob.pk
-    LEFT JOIN (SELECT pk, CAST(SUM(수량) AS SIGNED) AS 당일출고재고 FROM outbound
+    LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 당일출고재고 FROM outbound
                WHERE status='ACTIVE' AND 출고일=%s GROUP BY pk) ob_today ON i.id = ob_today.pk
     ORDER BY i.상품명, i.브랜드, i.등급
 """

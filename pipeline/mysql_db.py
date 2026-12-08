@@ -253,7 +253,7 @@ def delete_holding_record(conn, rec_id: str):
 def get_holding_sum(conn) -> dict:
     """pk → ACTIVE 예약 수량 합계 (holding_records 기준)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT pk, SUM(수량) as total FROM holding_records WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
+        cur.execute("SELECT pk, SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) as total FROM holding_records WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
         return {row["pk"]: int(row["total"] or 0) for row in cur.fetchall()}
 
 
@@ -265,7 +265,7 @@ def get_outbound_sum(conn) -> dict:
     상품이 실제로 빠져서 재고 행이 통째로 삭제 → 타창고매출현황에서 상품명/BL/
     창고 등이 빈 채로 뜨는 사고 원인이었음)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT pk, SUM(수량) as total FROM outbound WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
+        cur.execute("SELECT pk, SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) as total FROM outbound WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
         return {row["pk"]: int(row["total"] or 0) for row in cur.fetchall()}
 
 
@@ -790,12 +790,12 @@ def create_reservation(conn, product: dict) -> dict:
         pk  = src["pk"] or src["id"]
 
         cur.execute(
-            f"SELECT COALESCE(SUM(수량),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+            f"SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
             (pk,),
         )
         active_sum = int(cur.fetchone()["total"] or 0)
         cur.execute(
-            "SELECT COALESCE(SUM(수량),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+            "SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
             (pk,),
         )
         outbound_sum = int(cur.fetchone()["total"] or 0)
@@ -966,13 +966,13 @@ def update_reservation(conn, rec_id: str, updates: dict) -> bool:
                 if not src:
                     raise ValueError("원본 재고를 찾을 수 없습니다")
                 cur.execute(
-                    f"SELECT COALESCE(SUM(수량),0) AS total FROM {hr_table} "
+                    f"SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} "
                     "WHERE pk=%s AND status='ACTIVE' AND id!=%s FOR UPDATE",
                     (pk, rec_id),
                 )
                 other_sum = int(cur.fetchone()["total"] or 0)
                 cur.execute(
-                    "SELECT COALESCE(SUM(수량),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+                    "SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
                     (pk,),
                 )
                 outbound_sum = int(cur.fetchone()["total"] or 0)
@@ -1138,9 +1138,9 @@ def get_all_active_reservations(conn) -> list[dict]:
                 # 이동 버튼이 계속 떠서 중복 이동이 가능했던 버그).
                 f"(m.id IS NOT NULL AND COALESCE(m.취소, 0) = 0) AS 이동됨 "
                 f"FROM {hr_table} r LEFT JOIN {inv_table} i ON r.pk = i.id "
-                f"LEFT JOIN (SELECT pk, CAST(SUM(수량) AS SIGNED) AS 총예약 FROM {hr_table} "
+                f"LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 총예약 FROM {hr_table} "
                 f"           WHERE status='ACTIVE' GROUP BY pk) agg ON r.pk = agg.pk "
-                f"LEFT JOIN (SELECT pk, CAST(SUM(수량) AS SIGNED) AS 총출고 FROM outbound "
+                f"LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 총출고 FROM outbound "
                 f"           WHERE status='ACTIVE' GROUP BY pk) ob ON r.pk = ob.pk "
                 # warehouse_moves가 holding_records/azy_holding_records와 콜레이션이
                 # 달라(테이블 생성 시점 차이) 그냥 비교하면 "Illegal mix of collations"
@@ -1379,12 +1379,12 @@ def _bulk_product_join(conn, pks: set) -> dict:
 
         hold_sum = {}
         for hr_table in ("holding_records", "azy_holding_records"):
-            cur.execute(f"SELECT pk, COALESCE(SUM(수량),0) AS total FROM {hr_table} WHERE status='ACTIVE' GROUP BY pk")
+            cur.execute(f"SELECT pk, COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} WHERE status='ACTIVE' GROUP BY pk")
             for row in cur.fetchall():
                 hold_sum[row["pk"]] = hold_sum.get(row["pk"], 0) + int(row["total"] or 0)
 
         outbound_sum = {}
-        cur.execute("SELECT pk, COALESCE(SUM(수량),0) AS total FROM outbound WHERE status='ACTIVE' GROUP BY pk")
+        cur.execute("SELECT pk, COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE status='ACTIVE' GROUP BY pk")
         for row in cur.fetchall():
             outbound_sum[row["pk"]] = int(row["total"] or 0)
 
@@ -1617,12 +1617,12 @@ def update_outbound(conn, rec_id: str, updates: dict) -> bool:
             stock = int((cur.fetchone() or {}).get("재고") or 0)
             hr_table = "holding_records" if inv_table == "inventory" else "azy_holding_records"
             cur.execute(
-                f"SELECT COALESCE(SUM(수량),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+                f"SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
                 (pk,),
             )
             hold_sum = int(cur.fetchone()["total"] or 0)
             cur.execute(
-                "SELECT COALESCE(SUM(수량),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' AND id!=%s FOR UPDATE",
+                "SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' AND id!=%s FOR UPDATE",
                 (pk, rec_id),
             )
             outbound_sum = int(cur.fetchone()["total"] or 0)
@@ -1809,12 +1809,12 @@ def reactivate_outbound(conn, rec_id: str) -> bool:
                 src = cur.fetchone()
                 stock = int((src or {}).get("재고") or 0)
                 cur.execute(
-                    f"SELECT COALESCE(SUM(수량),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+                    f"SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
                     (pk,),
                 )
                 active_sum = int(cur.fetchone()["total"] or 0)
                 cur.execute(
-                    "SELECT COALESCE(SUM(수량),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' AND id!=%s FOR UPDATE",
+                    "SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' AND id!=%s FOR UPDATE",
                     (pk, rec_id),
                 )
                 outbound_sum = int(cur.fetchone()["total"] or 0)
@@ -1957,7 +1957,7 @@ def delete_azy_holding_record(conn, rec_id: str):
 def get_azy_holding_sum(conn) -> dict:
     """pk → ACTIVE 예약 수량 합계 (azy_holding_records 기준)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT pk, SUM(수량) as total FROM azy_holding_records WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
+        cur.execute("SELECT pk, SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) as total FROM azy_holding_records WHERE pk != '' AND status='ACTIVE' GROUP BY pk")
         return {row["pk"]: int(row["total"] or 0) for row in cur.fetchall()}
 
 
@@ -2373,12 +2373,12 @@ def _reactivate_cancelled_reservation(conn, rec_id: str, qty: int) -> bool:
             if not src:
                 raise ValueError("원본 재고를 찾을 수 없어 예약을 되살릴 수 없습니다")
             cur.execute(
-                f"SELECT COALESCE(SUM(수량),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+                f"SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM {hr_table} WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
                 (pk,),
             )
             active_sum = int(cur.fetchone()["total"] or 0)
             cur.execute(
-                "SELECT COALESCE(SUM(수량),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
+                "SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS total FROM outbound WHERE pk=%s AND status='ACTIVE' FOR UPDATE",
                 (pk,),
             )
             outbound_sum = int(cur.fetchone()["total"] or 0)
