@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from pipeline.mysql_db import moving_client_label
+from pipeline.mysql_db import moving_client_label, majang_kind
 
 log = logging.getLogger("moving_reader")
 
@@ -25,6 +25,7 @@ _COL = {
     "party":        "매출처",  # 2026-12-07 Apps Script가 이고_ 탭 끝에 추가
     "slip":         "출고증",  # 2026-12-07 — 당일 탭에서 채워져 있으면 출고 내려간 것
     "cancel":       "취소",    # 2026-12-08 — Apps Script가 취소 행도 넘김(발주장 취소 표시용)
+    "dispatcher":   "배차자",  # 2026-12-08 — 새벽/1616도 넘김(새벽마장/오후마장 구분)
 }
 
 _TRUTHY = (True, "TRUE", "true", "True", 1, "1")
@@ -97,6 +98,22 @@ def load_moving_rows(dt=None) -> list[dict]:
         to_wh = str(row.get(_COL["to_warehouse"], "") or "").strip()
         party = str(row.get(_COL["party"], "") or "").strip()
 
+        from_wh = str(row.get(_COL["warehouse"], "") or "").strip()
+        dispatcher = re.sub(r"\s+", "", str(row.get(_COL["dispatcher"], "") or ""))
+        slip = str(row.get(_COL["slip"], "") or "").strip()
+        # 출고증 = 출고 내려감 판정(2026-12-08 사용자 규칙):
+        # - 새벽마장(새벽, 곤→마장): 작성일(출고일 전날) 15:20부터 내일 탭 출고증도 처리, 당일 탭은 바로
+        # - 오후마장(1616, 곤→마장): 당일 12:00 이후에만 처리
+        # - 나머지: 당일 탭만(내일 탭은 출고증이 있어도 아님, 2026-12-07)
+        # ponytail: "작성일"을 달력상 전날로 봄 — 금요일에 월요일 탭은 안 읽음(오늘·내일 탭만 읽어서).
+        kind = majang_kind({"이동창고": to_wh, "출고창고": from_wh, "배차자": dispatcher})
+        now_t = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M")
+        if kind == "새벽마장":
+            shipped = bool(slip) and (is_today or now_t >= "15:20")
+        elif kind == "오후마장":
+            shipped = bool(slip) and is_today and now_t >= "12:00"
+        else:
+            shipped = is_today and bool(slip)
         result.append({
             "id":     f"{today}_{i}",
             "상품명":  item,
@@ -106,13 +123,14 @@ def load_moving_rows(dt=None) -> list[dict]:
             "재고":    qty,
             "BL":     bl,
             "이력번호": history_last4,
-            "출고창고": str(row.get(_COL["warehouse"], "") or "").strip(),
+            "출고창고": from_wh,
             "이동창고": to_wh,
+            "배차자":  dispatcher,
             "매출처":  party,
             "_tab_date": dt.strftime("%Y-%m-%d"),  # 자동예약 출고일·중복키용(DB엔 안 들어감)
             # 당일 탭 + 출고증 채워짐 = 출고 내려감. 내일 탭은 출고증이 있어도 아님(2026-12-07 사용자 규칙).
-            "_shipped": is_today and bool(str(row.get(_COL["slip"], "") or "").strip()),
-            "출고증": str(row.get(_COL["slip"], "") or "").strip(),  # 발주장 출고증 칸(2026-12-08)
+            "_shipped": shipped,
+            "출고증": slip,  # 발주장 출고증 칸(2026-12-08)
             # 시트에서 취소된 행 — 발주장 취소 표시에만 쓰고 재고장·예약에는 안 넘긴다(scheduler.py).
             "_cancelled": row.get(_COL["cancel"]) in _TRUTHY,
             "_processed": processed,
@@ -125,7 +143,8 @@ def load_moving_rows(dt=None) -> list[dict]:
             # "이고일자 이동창고"(예: 12/8 미트박스) — 자동예약 거래처와 같은 규칙(moving_client_label).
             # 그래서 내일 탭 구분은 비고 대신 id 앞의 탭 날짜(YYYYMMDD)로 한다(scheduler.py, firebase.js).
             # 2026-12-08부터 이동창고 전부 "일자 + 곤지암 이고/마장/배민/수탁/미트박스/거래처(직배)".
-            "비고":    moving_client_label({"_tab_date": dt.strftime("%Y-%m-%d"), "이동창고": to_wh, "매출처": party}),
+            "비고":    moving_client_label({"_tab_date": dt.strftime("%Y-%m-%d"), "이동창고": to_wh, "매출처": party,
+                                            "출고창고": from_wh, "배차자": dispatcher}),
         })
 
     # 같은 이고 요청이 시트에 행만 다르게 중복 입력된 경우 방지 — apply_moving_deductions는

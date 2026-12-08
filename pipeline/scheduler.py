@@ -507,7 +507,9 @@ def run_pipeline():
                 except Exception as e:
                     log.warning(f"익일 이고 미리보기 로드 실패: {e}")
                     moving_next_all = []
-                moving_rows_next = [r for r in moving_next_all if not r.get("_cancelled") and not r.get("_processed")]
+                # 새벽마장은 전날 15:20부터 내일 탭 출고증도 "출고 내려감"이라 같이 뺀다(2026-12-08)
+                moving_rows_next = [r for r in moving_next_all
+                                    if not r.get("_cancelled") and not r.get("_processed") and not r.get("_shipped")]
                 with _get_conn() as conn:
                     # inventory(JNS)는 run_jns_pipeline이 독립 스케줄로 원본을 덮어쓰므로
                     # 여기서는 방금 갱신한 azy_inventory만 차감한다 (이중/유실 차감 방지).
@@ -523,7 +525,7 @@ def run_pipeline():
                     # 당일 탭에서 출고증이 채워진 행 = 출고 내려감 → 재고장 이고 표시에서 내림
                     # (2026-12-07). 내일 탭 행은 _shipped가 항상 False라 그대로 보인다.
                     # 처리(입고 완료)까지 된 행도 포함 — 처리가 먼저 찍혀 예약 취소를 놓치지 않게(2026-12-08)
-                    shipped_rows = [r for r in moving_all if r.get("_shipped") and not r.get("_cancelled")]
+                    shipped_rows = [r for r in moving_all + moving_next_all if r.get("_shipped") and not r.get("_cancelled")]
                     remaining_rows = [r for r in remaining_rows if not r.get("_shipped")]
                     sync_moving_inventory(conn, remaining_rows + moving_rows_next)
             except Exception as e:
@@ -547,7 +549,7 @@ def run_pipeline():
                 # 3-2d. 출고증을 지운 당일 이고 행 — 출고증 때문에 취소·차감했던 기존 예약 되돌리기(2026-12-08).
                 try:
                     from pipeline.mysql_db import restore_unshipped_existing
-                    restore_unshipped_existing(moving_all)
+                    restore_unshipped_existing(moving_all + moving_next_all)
                 except Exception as e:
                     log.warning(f"이고 기존예약 되돌리기 실패: {e}")
                 # 3-2c. 시트에서 BL·창고·수량 등이 바뀐 행의 옛 로봇2 예약·발주장 줄 정리(2026-12-08).

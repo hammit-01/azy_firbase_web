@@ -2281,6 +2281,8 @@ function orderSheetRowHtml(r) {
     // 행은 파란 배경(2026-09-09, 일괄 삭제용).
     const rowClasses = [
         r.배송취소 ? "order-sheet-cancelled-row" : r.전표 ? "order-sheet-slip-row" : "",
+        // 이고 수량 부족·예약수량 < 이동수량 — 파이프라인이 메모에 "수량 확인 필요"를 넣음(2026-12-08)
+        String(r.메모 || "").includes("수량 확인 필요") ? "order-sheet-qty-check-row" : "",
         state.orderSheetSelectedRows.has(r.id) ? "order-sheet-row-selected" : "",
     ].filter(Boolean).join(" ");
     return `
