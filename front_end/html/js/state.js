@@ -39,6 +39,7 @@ export const state = {
     changesWarehouseFilter: "", // 업데이트 탭 — 창고 필터
     changesBrandFilter: "", // 업데이트 탭 — 브랜드 필터
     orderSheetSearch: "", // 발주장 탭 — 통합 검색어(2026-08-26)
+    orderSheetDateFilter: "", // 발주장 탭 — 출고일(YYYY-MM-DD, ""=오늘, 2026-12-08)
     orderSheetWarehouseFilter: "", // 발주장 탭 — 창고 필터
     orderSheetClientFilter: "", // 발주장 탭 — 거래처 필터(2026-12-08, 브랜드 필터에서 교체)
     orderSheetNoteFilter: "", // 발주장 탭 — 구분(비고 칸) 필터(2026-12-08)

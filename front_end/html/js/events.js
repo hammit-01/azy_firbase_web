@@ -550,7 +550,8 @@ async function applyOrderSheetPaste(startCell, text) {
 
     try {
         for (const [id, fields] of existingUpdates) await updateOrderSheetRow(id, fields);
-        for (const fields of newRowsFields) if (fields) await createOrderSheetRow(fields);
+        // 선택한 출고일 화면에서 추가한 행은 그 날짜로(2026-12-08)
+        for (const fields of newRowsFields) if (fields) await createOrderSheetRow({ 출고일: state.orderSheetDateFilter, ...fields });
         showToast("✓ 붙여넣기 완료");
     } catch (err) {
         showError(err.message || "붙여넣기에 실패했습니다.");
@@ -891,6 +892,10 @@ export function bindEvents() {
         if (e.target.id === "reservations-date-filter") {
             state.reservationsDateFilter = e.target.value;
             renderReservationsTab();
+        }
+        if (e.target.id === "order-sheet-date-filter") {
+            state.orderSheetDateFilter = e.target.value === todayISOStr() ? "" : e.target.value;
+            renderOrderSheetTab();
         }
         if (e.target.id === "sales-date-filter") {
             state.salesDateFilter = e.target.value;
@@ -1776,7 +1781,7 @@ async function handleClick(e) {
         let ok = 0, fail = 0;
         for (const fields of rows) {
             try {
-                const res = await createOrderSheetRow(fields);
+                const res = await createOrderSheetRow({ 출고일: state.orderSheetDateFilter, ...fields });
                 if (res?.id) {
                     pushUndo({ type: "order-sheet-insert", id: res.id });
                     ok++;
@@ -2085,6 +2090,13 @@ async function handleClick(e) {
     if (e.target.classList.contains("reservations-date-filter-clear")) {
         state.reservationsDateFilter = "";
         renderReservationsTab();
+        return;
+    }
+
+    // 발주장 탭 — 출고일 해제(오늘로 복귀, 2026-12-08)
+    if (e.target.classList.contains("order-sheet-date-filter-clear")) {
+        state.orderSheetDateFilter = "";
+        renderOrderSheetTab();
         return;
     }
 

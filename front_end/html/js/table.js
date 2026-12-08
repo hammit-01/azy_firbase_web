@@ -2326,7 +2326,9 @@ export async function renderOrderSheetTab() {
     // 출고일이 오늘인 것만(2026-08-26 사용자 요청) — 지난 날짜/미래 예정 건은
     // 발주장에서 안 보이고 예약현황·타창고매출현황에서 계속 확인 가능. 출고일
     // 자체는 2026-09-08부터 화면에 컬럼으로 노출하지 않고 내부 필터링에만 씀.
-    rows = rows.filter(r => safeValue(r.출고일) === todayISOStr());
+    // 2026-12-08부터 날짜 선택 가능(비우면 오늘).
+    const orderDate = state.orderSheetDateFilter || todayISOStr();
+    rows = rows.filter(r => safeValue(r.출고일) === orderDate);
 
     // 검색/창고/브랜드 필터 — 예약현황·타창고매출현황과 동일 방식(2026-08-26).
     // 담당자 개념이 없어져(2026-09-08) 담당자 필터는 빼고 대신 배송(기사)
@@ -2360,10 +2362,14 @@ export async function renderOrderSheetTab() {
         ? `<button type="button" class="order-sheet-bulk-delete-btn">선택 삭제 (${state.orderSheetSelectedRows.size})</button>`
         : "";
 
-    const empty = rows.length ? "" : `<p class="reservations-empty">오늘 발주 항목이 없습니다.</p>`;
+    const empty = rows.length ? "" : `<p class="reservations-empty">${state.orderSheetDateFilter ? orderDate : "오늘"} 발주 항목이 없습니다.</p>`;
     const rowsHtml = rows.map(r => orderSheetRowHtml(r)).join("");
     listEl.innerHTML = `
-        <div class="reservations-filter-bar">${filterControlsHtml}${driverFilterHtml}${bulkDeleteHtml}</div>
+        <div class="reservations-filter-bar">${filterControlsHtml}${driverFilterHtml}
+            <label for="order-sheet-date-filter">출고일</label>
+            <input type="date" id="order-sheet-date-filter" class="reservations-filter-select" value="${orderDate}">
+            ${state.orderSheetDateFilter ? `<button type="button" class="reservations-date-filter-clear order-sheet-date-filter-clear" title="오늘로 초기화">✕</button>` : ""}
+            ${bulkDeleteHtml}</div>
         <table class="reservations-table order-sheet-table">
             <colgroup>
                 <col style="width:2%">  <!--드래그 손잡이-->
