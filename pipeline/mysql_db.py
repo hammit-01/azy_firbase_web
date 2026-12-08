@@ -814,6 +814,34 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
     return made
 
 
+def cleanup_stale_moving_rows(rows: list[dict]) -> int:
+    """시트에서 BL·창고·수량·매출처 등이 바뀌어 행 키가 달라졌을 때 옛 키로 남은 것 정리(2026-12-08 사용자 지적).
+    - 로봇2 ACTIVE 예약(uid=moving:…) 중 출고일이 읽은 탭 날짜인데 지금 시트에 그 키가 없는 것 → 취소.
+      uid 앞에 c를 붙여 두어, 시트를 원래대로 되돌리면 다시 예약된다.
+    발주장 옛 줄은 add_moving_rows_to_order_sheet 끝에서 지운다(기존 줄 이어받기 다음이어야 해서).
+    행이 0건인 탭 날짜는(시트 못 읽음 등) 아예 건드리지 않는다 — 시트 오류로 전부 취소되는 사고 방지."""
+    keys: dict[str, set] = {}
+    for r in rows:
+        keys.setdefault(r.get("_tab_date", ""), set()).add(moving_row_key(r))
+    done = 0
+    with get_conn() as conn:
+        for date, ks in keys.items():
+            if not date or not ks:
+                continue
+            with conn.cursor() as cur:
+                for t in ("holding_records", "azy_holding_records"):
+                    cur.execute(f"SELECT id, uid, 수량, 메모 FROM {t} WHERE 홀딩=%s AND status='ACTIVE' "
+                                f"AND 출고일=%s AND uid LIKE 'moving:%%'", (AUTO_MOVING_MANAGER, date))
+                    for r in cur.fetchall():
+                        if r["uid"] in ks:
+                            continue
+                        if cancel_reservation(conn, r["id"]):
+                            cur.execute(f"UPDATE {t} SET uid=%s WHERE id=%s", ("c" + r["uid"], r["id"]))
+                            done += 1
+                            log.info(f"  [이고 정리] 시트에서 바뀐 행의 옛 로봇2 예약 취소: {r['메모']} {r['수량']}박스")
+    return done
+
+
 def _existing_reservation_note(cur, row: dict) -> str:
     """발주장 메모용 "기존예약 홀딩(거래처)" — 기존 예약 기준은 _find_existing_reservation과 같다."""
     e = _find_existing_reservation(cur, row)
@@ -887,6 +915,19 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 if row.get("_cancelled"):
                     # 시트에서 취소된 행 → 발주장 취소 체크(빨간 글씨). 해제는 안 함 — 직원 체크를 덮지 않게.
                     cur.execute("UPDATE sales SET 배송취소=1 WHERE id=%s AND 배송취소=0", (sid,))
+            # 시트에서 바뀌어(BL·창고·수량 등) 지금 키와 안 맞는 자동 줄 삭제(2026-12-08). 위에서 이어받은 줄은
+            # 이미 새 id라 안 지워진다. 행이 0건인 날짜(시트 못 읽음)는 건드리지 않는다.
+            by_date: dict[str, list] = {}
+            for row in rows:
+                by_date.setdefault(row.get("_tab_date", ""), []).append(
+                    hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest())
+            for date, sids in by_date.items():
+                if not date or not sids:
+                    continue
+                cur.execute(f"DELETE FROM sales WHERE 자동=1 AND 출고일=%s AND id NOT IN ({','.join(['%s'] * len(sids))})",
+                            [date, *sids])
+                if cur.rowcount:
+                    log.info(f"  [이고 정리] 발주장 옛 자동 줄 {cur.rowcount}건 삭제({date})")
     return added
 
 
