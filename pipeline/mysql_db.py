@@ -732,6 +732,9 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 if cur.rowcount:
                     added += 1
                     order += 1
+                if row.get("_cancelled"):
+                    # 시트에서 취소된 행 → 발주장 취소 체크(빨간 글씨). 해제는 안 함 — 직원 체크를 덮지 않게.
+                    cur.execute("UPDATE sales SET 배송취소=1 WHERE id=%s AND 배송취소=0", (sid,))
     return added
 
 

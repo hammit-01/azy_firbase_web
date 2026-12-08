@@ -495,16 +495,19 @@ def run_pipeline():
                 from datetime import timedelta as _timedelta
                 from pipeline.moving_reader import load_moving_rows
                 from pipeline.mysql_db import get_conn as _get_conn, sync_moving_inventory, apply_moving_deductions
-                moving_rows = load_moving_rows()
+                # 시트 취소 행은 발주장 취소 표시용으로만 따로 둔다(2026-12-08).
+                moving_all = load_moving_rows()
+                moving_rows = [r for r in moving_all if not r.get("_cancelled")]
                 # 익일 미리보기(2026-08-24) — 내일 탭 이고 행도 같이 보여주되, 절대
                 # apply_moving_deductions에는 안 넘긴다(재고 차감 없이 화면 표시만).
                 try:
                     from zoneinfo import ZoneInfo as _ZoneInfo
                     tomorrow = datetime.now(_ZoneInfo("Asia/Seoul")) + _timedelta(days=1)
-                    moving_rows_next = load_moving_rows(dt=tomorrow)
+                    moving_next_all = load_moving_rows(dt=tomorrow)
                 except Exception as e:
                     log.warning(f"익일 이고 미리보기 로드 실패: {e}")
-                    moving_rows_next = []
+                    moving_next_all = []
+                moving_rows_next = [r for r in moving_next_all if not r.get("_cancelled")]
                 with _get_conn() as conn:
                     # inventory(JNS)는 run_jns_pipeline이 독립 스케줄로 원본을 덮어쓰므로
                     # 여기서는 방금 갱신한 azy_inventory만 차감한다 (이중/유실 차감 방지).
@@ -545,7 +548,7 @@ def run_pipeline():
                 # 3-4. 이고 행 전부(출고 내려간 것 포함) 발주장에 한 번씩 추가(2026-12-08).
                 try:
                     from pipeline.mysql_db import add_moving_rows_to_order_sheet
-                    added = add_moving_rows_to_order_sheet(moving_rows + moving_rows_next)
+                    added = add_moving_rows_to_order_sheet(moving_all + moving_next_all)
                     if added:
                         log.info(f"이고 → 발주장 {added}건 추가")
                 except Exception as e:

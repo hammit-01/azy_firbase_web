@@ -249,7 +249,8 @@ var B_UNIFIED_HEADERS = [
     '수정사항',
     '처리',
     '매출처',
-    '출고증'
+    '출고증',
+    '취소'     // (2026-12-08) 취소 행도 넘김 — 사이트가 재고장·예약에선 빼고 발주장에만 취소 표시
 ];
 
 // (2026-12-07) 이고분 선별 기준 — 이고 체크 대신 배차자/키워드로 거름
@@ -349,7 +350,6 @@ function B_extractTodayRows(source, date) {
             return v === '' || v === null;
         })) continue;
 
-        if (c.cancel >= 0 && isTrue(row[c.cancel])) continue;
         if (c.done >= 0 && isTrue(row[c.done])) continue;
 
         // 품목 없는 행(체크박스만 있는 빈 줄 등)은 제외
@@ -373,7 +373,8 @@ function B_extractTodayRows(source, date) {
             c.remark >= 0 ? row[c.remark] : '',
             c.done >= 0 ? row[c.done] : '',
             c.party >= 0 ? row[c.party] : '',
-            c.slip >= 0 ? row[c.slip] : ''
+            c.slip >= 0 ? row[c.slip] : '',
+            c.cancel >= 0 && isTrue(row[c.cancel]) ? true : ''
         ]);
     }
 

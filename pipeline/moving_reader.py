@@ -24,6 +24,7 @@ _COL = {
     "processed":    "처리",
     "party":        "매출처",  # 2026-12-07 Apps Script가 이고_ 탭 끝에 추가
     "slip":         "출고증",  # 2026-12-07 — 당일 탭에서 채워져 있으면 출고 내려간 것
+    "cancel":       "취소",    # 2026-12-08 — Apps Script가 취소 행도 넘김(발주장 취소 표시용)
 }
 
 _TRUTHY = (True, "TRUE", "true", "True", 1, "1")
@@ -111,6 +112,8 @@ def load_moving_rows(dt=None) -> list[dict]:
             "_tab_date": dt.strftime("%Y-%m-%d"),  # 자동예약 출고일·중복키용(DB엔 안 들어감)
             # 당일 탭 + 출고증 채워짐 = 출고 내려감. 내일 탭은 출고증이 있어도 아님(2026-12-07 사용자 규칙).
             "_shipped": is_today and bool(str(row.get(_COL["slip"], "") or "").strip()),
+            # 시트에서 취소된 행 — 발주장 취소 표시에만 쓰고 재고장·예약에는 안 넘긴다(scheduler.py).
+            "_cancelled": row.get(_COL["cancel"]) in _TRUTHY,
             # 오늘 탭은 시트의 "수정사항" 메모를 그대로 노출(기존 동작 유지),
             # 내일 탭은 이 메모를 덮고 "익일 이고" 태그로 확정 — scheduler.py의
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과
@@ -132,7 +135,7 @@ def load_moving_rows(dt=None) -> list[dict]:
     deduped = []
     for row in result:
         key = (row["상품명"], row["브랜드"], row["등급"], row["ESTNO"],
-               row["BL"], row["이력번호"], row["출고창고"], row["이동창고"], row["재고"])
+               row["BL"], row["이력번호"], row["출고창고"], row["이동창고"], row["재고"], row["_cancelled"])
         if key in seen:
             log.warning(f"  [이고] 중복 행 스킵: {row['상품명'][:20]} / {row['BL']} (첫 등장: {seen[key]})")
             continue
