@@ -725,6 +725,8 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
             cur.execute("SELECT COALESCE(MAX(정렬순서), -1) + 1 AS next FROM sales")
             order = cur.fetchone()["next"]
             for row in rows:
+                if not str(row.get("이동창고") or "").strip():
+                    continue  # 시트에 아직 입력 중인 행(이동창고 빈칸) — 다 채운 뒤 들어오게(2026-12-08 작업목심 중복)
                 dest = str(row.get("이동창고") or "").replace(" ", "")
                 party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
@@ -741,7 +743,8 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 )
                 found = cur.fetchone()
                 if found:
-                    sid = found["id"]
+                    if found["id"] != sid:  # id를 지금 시트 키로 옮겨 둔다 — 다음 사이클에 다시 안 들어오게
+                        cur.execute("UPDATE sales SET id=%s WHERE id=%s", (sid, found["id"]))
                     if party and found["거래처"] != client:
                         cur.execute("UPDATE sales SET 거래처=%s WHERE id=%s", (client, sid))
                 else:
