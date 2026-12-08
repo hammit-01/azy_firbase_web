@@ -106,6 +106,10 @@ def load_moving_rows(dt=None) -> list[dict]:
         # - 1616·나머지: 출고증이 적히면 바로
         now_t = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M")
         shipped = is_today and bool(slip) and (dispatcher != "새벽" or now_t >= "08:10")
+        # 새벽은 전날 작성하면서 처리·출고증을 미리 채워 둔다 — 출고일 08:10 전까지는 처리 체크를 무시하고
+        # 예약·이동 표시를 유지한다(2026-12-08 사용자 규칙).
+        if dispatcher == "새벽" and not (is_today and now_t >= "08:10"):
+            processed = False
         result.append({
             "id":     f"{today}_{i}",
             "상품명":  item,
