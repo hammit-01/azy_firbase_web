@@ -716,7 +716,7 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
 def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
     """창고 취합 이고 행(오늘+내일 탭) → 발주장(sales) 자동 추가(2026-12-08 사용자 요청).
     출고일=탭 날짜라 내일 탭 행은 내일 발주장에 뜬다. id=md5(moving_row_key)로 고정해
-    한 번만 넣고 이후엔 안 건드림 — 직원이 고치거나 지운 행이 다시 덮이지 않게.
+    한 번만 넣고 이후엔 거래처(시트 매출처)만 맞춤 — 직원이 고친 다른 칸은 덮지 않게.
     ponytail: 사용자가 지운 행은 같은 id로 다시 들어온다(삭제 기록 없음). 문제되면 삭제 시 id 기록."""
     import hashlib
     added = 0
@@ -728,17 +728,32 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 dest = str(row.get("이동창고") or "").replace(" ", "")
                 party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
+                client = (party or row.get("이동창고") or "")[:50]
+                note = ("이고→" + str(row.get("이동창고") or ""))[:50]
+                qty = int(row.get("재고") or 0)
+                # 시트에서 매출처가 나중에 채워지거나 바뀌면 키가 달라져 같은 건이 두 줄 생기던 문제(2026-12-08) —
+                # 날짜·품목·BL·수량·창고·이동창고가 같은 행이 이미 있으면 새로 안 넣고 거래처만 시트 값으로 맞춘다.
+                # ponytail: 같은 품목·수량을 매출처만 달리해 두 건 보내면 한 줄로 합쳐짐. 생기면 매출처까지 비교.
                 cur.execute(
-                    "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (sid, (party or row.get("이동창고") or "")[:50], row.get("상품명", ""), row.get("브랜드", ""),
-                     row.get("등급", ""), row.get("ESTNO", ""), int(row.get("재고") or 0), row.get("BL", ""),
-                     row.get("출고창고", ""), ("이고→" + str(row.get("이동창고") or ""))[:50],
-                     row.get("_tab_date", ""), order),
+                    "SELECT id, 거래처 FROM sales WHERE 출고일=%s AND 상품명=%s AND BL=%s AND 수량=%s AND 창고=%s AND 비고=%s "
+                    "ORDER BY id=%s DESC, 정렬순서 LIMIT 1",
+                    (row.get("_tab_date", ""), row.get("상품명", ""), row.get("BL", ""), qty, row.get("출고창고", ""), note, sid),
                 )
-                if cur.rowcount:
-                    added += 1
-                    order += 1
+                found = cur.fetchone()
+                if found:
+                    sid = found["id"]
+                    if party and found["거래처"] != client:
+                        cur.execute("UPDATE sales SET 거래처=%s WHERE id=%s", (client, sid))
+                else:
+                    cur.execute(
+                        "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (sid, client, row.get("상품명", ""), row.get("브랜드", ""), row.get("등급", ""), row.get("ESTNO", ""),
+                         qty, row.get("BL", ""), row.get("출고창고", ""), note, row.get("_tab_date", ""), order),
+                    )
+                    if cur.rowcount:
+                        added += 1
+                        order += 1
                 if row.get("_cancelled"):
                     # 시트에서 취소된 행 → 발주장 취소 체크(빨간 글씨). 해제는 안 함 — 직원 체크를 덮지 않게.
                     cur.execute("UPDATE sales SET 배송취소=1 WHERE id=%s AND 배송취소=0", (sid,))
