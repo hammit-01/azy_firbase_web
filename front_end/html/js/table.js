@@ -2287,7 +2287,7 @@ function orderSheetRowHtml(r) {
         <tr data-reservation-id="${r.id}"${rowClasses ? ` class="${rowClasses}"` : ""}>
             <td class="order-sheet-drag-handle" draggable="true" title="드래그해서 순서 변경(클릭하면 선택)">⠿</td>
             ${editableCell("순서", r.순서)}
-            ${editableCell("거래처", r.거래처, "autocomplete-client", `background:${_driverBgColor(r.배송)}`)}
+            ${editableCell("비고", r.비고)}
             ${editableCell("상품명", r.상품명)}
             ${editableCell("브랜드", r.브랜드)}
             ${editableCell("등급", r.등급)}
@@ -2295,7 +2295,7 @@ function orderSheetRowHtml(r) {
             ${editableCell("수량", r.수량, "number")}
             ${editableCell("BL", r.BL)}
             ${editableCell("창고", r.창고)}
-            ${editableCell("비고", r.비고)}
+            ${editableCell("거래처", r.거래처, "autocomplete-client", `background:${_driverBgColor(r.배송)}`)}
             ${editableCell("메모", r.메모)}
             <td><button type="button" class="order-sheet-delete-btn" data-id="${r.id}" title="행 삭제">✕</button></td>
         </tr>
@@ -2368,7 +2368,7 @@ export async function renderOrderSheetTab() {
             <colgroup>
                 <col style="width:2%">  <!--드래그 손잡이-->
                 <col style="width:4%">  <!--순서-->
-                <col style="width:13%"> <!--거래처-->
+                <col style="width:6%">  <!--구분(비고)-->
                 <col style="width:16%"> <!--품목-->
                 <col style="width:7%">  <!--브랜드-->
                 <col style="width:5%">  <!--등급-->
@@ -2376,14 +2376,14 @@ export async function renderOrderSheetTab() {
                 <col style="width:5%">  <!--박스-->
                 <col style="width:12%"> <!--BL-->
                 <col style="width:6%">  <!--창고-->
-                <col style="width:6%">  <!--비고-->
+                <col style="width:13%"> <!--거래처-->
                 <col style="width:6%">  <!--메모-->
                 <col style="width:4%">  <!--삭제-->
             </colgroup>
             <thead>
                 <tr>
-                    <th></th><th>출고증</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
-                    <th>박스</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>메모</th><th></th>
+                    <th></th><th>출고증</th><th>구분</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
+                    <th>박스</th><th>BL/매입처</th><th>창고</th><th>거래처</th><th>메모</th><th></th>
                 </tr>
             </thead>
             <tbody class="order-sheet-tbody">${rowsHtml}</tbody>
