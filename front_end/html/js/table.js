@@ -2338,14 +2338,9 @@ export async function renderOrderSheetTab() {
         idPrefix: "order-sheet", rows,
         search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetNoteFilter, brandField: "비고", brandLabel: "구분",
     });
-    const drivers = [...new Set(rows.map(r => r.배송).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
-    // 구분(비고 칸, 2026-12-08 열 이름 변경) 필터 — 이고 행은 이동창고 이름이 들어 있음
+    // 배송 필터는 배송 열과 함께 제거(2026-12-08)
     const clients = [...new Set(rows.map(r => r.거래처).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const driverFilterHtml = `
-        <select id="order-sheet-driver-filter" class="reservations-filter-select">
-            <option value="">배송 전체</option>
-            ${drivers.map(d => `<option value="${d}" ${d === state.orderSheetDriverFilter ? "selected" : ""}>${d}</option>`).join("")}
-        </select>
         <select id="order-sheet-client-filter" class="reservations-filter-select">
             <option value="">거래처 전체</option>
             ${clients.map(n => `<option value="${attrEscape(n)}" ${n === state.orderSheetClientFilter ? "selected" : ""}>${n}</option>`).join("")}
@@ -2353,7 +2348,6 @@ export async function renderOrderSheetTab() {
     `;
     rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, "", "");
     if (state.orderSheetClientFilter) rows = rows.filter(r => r.거래처 === state.orderSheetClientFilter);
-    if (state.orderSheetDriverFilter) rows = rows.filter(r => r.배송 === state.orderSheetDriverFilter);
     if (state.orderSheetNoteFilter) rows = rows.filter(r => r.비고 === state.orderSheetNoteFilter);
     rows = sortOrderSheetRows(rows);
     const searchHadFocus = document.activeElement?.id === "order-sheet-search";
