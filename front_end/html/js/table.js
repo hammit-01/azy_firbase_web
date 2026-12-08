@@ -2288,9 +2288,6 @@ function orderSheetRowHtml(r) {
             <td class="order-sheet-drag-handle" draggable="true" title="드래그해서 순서 변경(클릭하면 선택)">⠿</td>
             ${editableCell("순서", r.순서)}
             ${editableCell("거래처", r.거래처, "autocomplete-client", `background:${_driverBgColor(r.배송)}`)}
-            ${checkbox("출고")}
-            ${checkbox("계근")}
-            ${checkbox("상치")}
             ${editableCell("상품명", r.상품명)}
             ${editableCell("브랜드", r.브랜드)}
             ${editableCell("등급", r.등급)}
@@ -2374,11 +2371,8 @@ export async function renderOrderSheetTab() {
             <colgroup>
                 <col style="width:2%">  <!--드래그 손잡이-->
                 <col style="width:4%">  <!--순서-->
-                <col style="width:8%">  <!--거래처-->
-                <col style="width:3%">  <!--출고-->
-                <col style="width:3%">  <!--계근-->
-                <col style="width:3%">  <!--상치-->
-                <col style="width:12%"> <!--품목-->
+                <col style="width:13%"> <!--거래처-->
+                <col style="width:16%"> <!--품목-->
                 <col style="width:7%">  <!--브랜드-->
                 <col style="width:5%">  <!--등급-->
                 <col style="width:5%">  <!--EST-->
@@ -2395,7 +2389,7 @@ export async function renderOrderSheetTab() {
             </colgroup>
             <thead>
                 <tr>
-                    <th></th><th>순서</th><th>거래처</th><th>출고</th><th>계근</th><th>상치</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
+                    <th></th><th>순서</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
                     <th>박스</th><th>단가</th><th>BL/매입처</th><th>창고</th><th>비고</th><th>배송</th><th>전표</th><th>취소</th><th>메모</th><th></th>
                 </tr>
             </thead>
