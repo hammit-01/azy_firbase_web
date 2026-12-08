@@ -522,7 +522,8 @@ def run_pipeline():
                     )
                     # 당일 탭에서 출고증이 채워진 행 = 출고 내려감 → 재고장 이고 표시에서 내림
                     # (2026-12-07). 내일 탭 행은 _shipped가 항상 False라 그대로 보인다.
-                    shipped_rows = [r for r in moving_rows if r.get("_shipped")]
+                    # 처리(입고 완료)까지 된 행도 포함 — 처리가 먼저 찍혀 예약 취소를 놓치지 않게(2026-12-08)
+                    shipped_rows = [r for r in moving_all if r.get("_shipped") and not r.get("_cancelled")]
                     remaining_rows = [r for r in remaining_rows if not r.get("_shipped")]
                     sync_moving_inventory(conn, remaining_rows + moving_rows_next)
             except Exception as e:

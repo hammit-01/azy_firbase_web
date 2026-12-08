@@ -86,6 +86,8 @@ def load_moving_rows(dt=None) -> list[dict]:
         except (ValueError, TypeError):
             qty = 0
         bl = str(row.get(_COL["bl"], "") or "").strip()
+        if re.search(r"[가-힣]", bl):
+            continue  # BL에 한글(“OO 출고분” 등)이 있으면 제외(2026-12-08 사용자 규칙)
         # BL을 미리 알 수 없는 이고 항목("출고분")은 BL 자리에 "OO 출고분" 같은
         # 안내 문구만 있고, 대신 수정사항 열에 이력번호를 미리 적어둔다 — 도착/출발
         # 매칭을 BL 대신 이력번호(뒤 4자리, id 안에 포함돼 있음)로 대체한다
@@ -122,9 +124,8 @@ def load_moving_rows(dt=None) -> list[dict]:
             # 직배는 비고에 "이고일자 매출처"(예: 12/8 소리소, "전량" 뺌), 미트박스·싱싱배송은
             # "이고일자 이동창고"(예: 12/8 미트박스) — 자동예약 거래처와 같은 규칙(moving_client_label).
             # 그래서 내일 탭 구분은 비고 대신 id 앞의 탭 날짜(YYYYMMDD)로 한다(scheduler.py, firebase.js).
-            "비고":    (moving_client_label({"_tab_date": dt.strftime("%Y-%m-%d"), "이동창고": to_wh, "매출처": party})
-                        if (to_wh.replace(" ", "") in _DIRECT_DESTS and (party or to_wh.replace(" ", "") != "직배"))
-                        else (row_note if is_today else "익일 이고")),
+            # 2026-12-08부터 이동창고 전부 "일자 + 곤지암 이고/마장/배민/수탁/미트박스/거래처(직배)".
+            "비고":    moving_client_label({"_tab_date": dt.strftime("%Y-%m-%d"), "이동창고": to_wh, "매출처": party}),
         })
 
     # 같은 이고 요청이 시트에 행만 다르게 중복 입력된 경우 방지 — apply_moving_deductions는

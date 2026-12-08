@@ -586,8 +586,6 @@ def moving_row_key(row: dict) -> str:
     return "moving:" + hashlib.md5(raw.encode("utf-8")).hexdigest()[:16]
 
 
-# 매출처 대신 이동창고 이름을 거래처로 쓰는 곳(미트박스·싱싱배송 12/7, 마장 12/8)
-_DEST_AS_CLIENT = ("미트박스", "싱싱배송", "마장")
 
 
 def moving_client_label(row: dict) -> str:
@@ -598,9 +596,12 @@ def moving_client_label(row: dict) -> str:
         date = f"{int(mo)}/{int(da)}"
     except ValueError:
         date = ""
-    # 미트박스/싱싱배송은 매출처 대신 이동창고 이름, 직배 등은 매출처(2026-12-07 공지 기준)
+    # 직배만 매출처, 나머지는 이동창고 이름(곤지암은 "곤지암 이고") — 2026-12-08 사용자 규칙표
     dest = str(row.get("이동창고") or "").replace(" ", "")
-    name = dest if dest in _DEST_AS_CLIENT else (re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip()) or dest)
+    if dest == "직배":
+        name = re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip()) or dest
+    else:
+        name = "곤지암 이고" if dest == "곤지암" else dest
     return f"{date} {name}".strip()
 
 
@@ -635,13 +636,63 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
                              row["BL"], row.get("출고창고", "")),
                         )
                         ids += [r["id"] for r in cur.fetchall()]
+                # 로봇2 예약이 없으면(기존 예약이 있어 안 걸었던 행) 출고증이 내려온 순간 그 기존 예약을
+                # 취소하고 연결된 창고이동도 취소 표시(2026-12-08 사용자 규칙 — 수기로 하던 일).
+                # 취소한 예약 uid에 행 키를 남겨 다음 사이클에 같은 수량 다른 예약까지 또 취소하지 않게 한다.
+                if not ids and not cancel:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT 1 FROM holding_records WHERE uid=%s UNION ALL "
+                                    "SELECT 1 FROM azy_holding_records WHERE uid=%s LIMIT 1", (key, key))
+                        done_before = cur.fetchone()
+                    if not done_before:
+                        done += _cancel_existing_for_shipped(conn, row, key)
                 for rec_id in ids:
-                    if (cancel_reservation if cancel else complete_reservation)(conn, rec_id):
+                    # 출고증 내려오면 로봇2 예약은 취소(2026-12-08 사용자 규칙 — 출고는 출고증 쪽에서 잡힘)
+                    if cancel_reservation(conn, rec_id):
                         done += 1
                         log.info(f"  [{label}] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 {'취소' if cancel else '완료'} 처리")
         except Exception as e:
             log.warning(f"  [{label}] 실패: {row.get('BL')} — {e}")
     return done
+
+
+def _cancel_existing_for_shipped(conn, row: dict, key: str) -> int:
+    """출고증 내려온 이고 행과 같은 재고·같은 수량의 로봇2 외 ACTIVE 예약 1건 취소 + 연결된 창고이동 취소."""
+    bl = str(row.get("BL") or "").strip()
+    qty = int(row.get("재고") or 0)
+    if not bl or qty <= 0:
+        return 0
+    inv = _table_for_warehouse(row.get("출고창고", ""))
+    hr = "holding_records" if inv == "inventory" else "azy_holding_records"
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
+                    (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
+        m = cur.fetchall()
+        if len(m) != 1:
+            return 0
+        pk = m[0]["pk"] or m[0]["id"]
+        # 로봇2가 이 재고·수량에 건 적 있으면(시트 수정으로 키만 바뀐 행) 기존 예약 건은 아님 — 손대지 않음
+        cur.execute(f"SELECT 1 FROM {hr} WHERE pk=%s AND 홀딩=%s AND (수량=%s OR 원수량=%s) LIMIT 1",
+                    (pk, AUTO_MOVING_MANAGER, qty, qty))
+        if cur.fetchone():
+            return 0
+        cur.execute(f"SELECT id, 홀딩 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) "
+                    f"AND 홀딩 != %s AND 출고일 <= %s ORDER BY 홀딩일자 LIMIT 1",
+                    (pk, qty, qty, AUTO_MOVING_MANAGER, row.get("_tab_date", "")))
+        rec = cur.fetchone()
+        if not rec:
+            return 0
+        cur.execute("SELECT id FROM warehouse_moves WHERE 예약id COLLATE utf8mb4_unicode_ci = %s "
+                    "AND COALESCE(취소,0)=0", (rec["id"],))
+        moves = [r["id"] for r in cur.fetchall()]
+    for mid in moves:
+        update_warehouse_move(conn, mid, {"취소": 1})  # 연결 예약도 여기서 같이 취소됨
+    cancel_reservation(conn, rec["id"])  # 이동이 없었거나 분리 이동이면 남은 예약 취소(이미 취소면 무시)
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE {hr} SET uid=%s WHERE id=%s", (key, rec["id"]))
+    log.info(f"  [이고 출고완료] {bl} {row.get('출고창고')} {qty}박스 — 기존 예약({rec['홀딩']}) 취소"
+             + (f", 창고이동 {len(moves)}건 취소" if moves else ""))
+    return 1
 
 
 def auto_reserve_moving_rows(rows: list[dict]) -> int:
@@ -762,8 +813,8 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                     continue  # 시트에 아직 입력 중인 행(이동창고 빈칸) — 다 채운 뒤 들어오게(2026-12-08 작업목심 중복)
                 if str(row.get("출고창고") or "").replace(" ", "") in skip_wh:
                     continue
-                dest = str(row.get("이동창고") or "").replace(" ", "")
-                party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
+                # 거래처 = 예약 거래처와 같은 규칙에서 날짜만 뺀 것(직배=매출처, 나머지=이동창고)
+                party = re.sub(r"^\d+/\d+\s*", "", moving_client_label(row))
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
                 client = (party or row.get("이동창고") or "")[:50]
                 # 비고 = 이동창고 그대로(2026-12-08 "이고→" 접두어 뺌). 자동으로 넣은 행 구분은 자동=1 칸으로.
