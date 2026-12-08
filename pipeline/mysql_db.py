@@ -656,42 +656,88 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
     return done
 
 
-def _cancel_existing_for_shipped(conn, row: dict, key: str) -> int:
-    """출고증 내려온 이고 행과 같은 재고·같은 수량의 로봇2 외 ACTIVE 예약 1건 취소 + 연결된 창고이동 취소."""
+def _client_key(text) -> str:
+    """거래처 비교용 — "전량"·단가(원)·kg·공백을 뺀다. 예약 메모 "금쪽삼겹(고대) 11000원" ↔ 시트 "전량 금쪽삼겹(고대)"."""
+    t = re.sub(r"^전량\s*", "", str(text or "").strip())
+    t = re.sub(r"\d[\d,]*\s*원|\d+(?:\.\d+)?\s*kg", "", t)
+    return re.sub(r"\s+", "", t)
+
+
+def _find_existing_reservation(cur, row: dict):
+    """이고 행의 "기존 예약"(2026-12-08 사용자 결정 B) — 같은 재고(BL+출고창고+EST+등급 1건)에
+    거래처(시트 매출처)가 같고 수량이 이고 수량 이상인 로봇2 외 ACTIVE 예약/출고. 여러 건이면
+    출고일이 이고 날짜에 가장 가까운 것. 매출처가 비어 있으면 기존 예약 없음으로 본다.
+    반환: dict(id, 홀딩, 메모, 수량, table) 또는 None."""
     bl = str(row.get("BL") or "").strip()
     qty = int(row.get("재고") or 0)
-    if not bl or qty <= 0:
-        return 0
+    party = _client_key(row.get("매출처"))
+    if not bl or qty <= 0 or not party:
+        return None
     inv = _table_for_warehouse(row.get("출고창고", ""))
+    cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
+                (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
+    m = cur.fetchall()
+    if len(m) != 1:
+        return None
+    pk = m[0]["pk"] or m[0]["id"]
     hr = "holding_records" if inv == "inventory" else "azy_holding_records"
+    found = []
+    for t in (hr, "outbound"):
+        cur.execute(f"SELECT id, 홀딩, 메모, 수량, 출고일 FROM {t} WHERE pk=%s AND status='ACTIVE' "
+                    f"AND GREATEST(수량, COALESCE(원수량,0)) >= %s AND 홀딩 != %s",
+                    (pk, qty, AUTO_MOVING_MANAGER))
+        found += [dict(r, table=t) for r in cur.fetchall() if _client_key(r["메모"]) == party]
+    if not found:
+        return None
+    from datetime import datetime
+    tab = str(row.get("_tab_date", ""))
+    def gap(r):
+        try:
+            return abs((datetime.strptime(str(r["출고일"]), "%Y-%m-%d") - datetime.strptime(tab, "%Y-%m-%d")).days)
+        except ValueError:
+            return 9999
+    return min(found, key=gap)
+
+
+def _cancel_existing_for_shipped(conn, row: dict, key: str) -> int:
+    """출고증 내려온 이고 행의 기존 예약(_find_existing_reservation)에서 이고 수량만큼 취소(2026-12-08).
+    수량이 같으면 예약 전체 취소 + 연결된 창고이동 취소 표시, 크면 이고 수량만 떼어 CANCEL 행으로
+    남기고 원래 예약은 줄인다(10개 중 5개 이고 → 5개 남음). 취소된 행 uid에 행 키를 남겨 재처리 방지.
+    예약 현황의 출고(outbound) 건은 손대지 않는다."""
+    import uuid
+    qty = int(row.get("재고") or 0)
     with conn.cursor() as cur:
-        cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
-                    (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
-        m = cur.fetchall()
-        if len(m) != 1:
-            return 0
-        pk = m[0]["pk"] or m[0]["id"]
-        # 로봇2가 이 재고·수량에 건 적 있으면(시트 수정으로 키만 바뀐 행) 기존 예약 건은 아님 — 손대지 않음
-        cur.execute(f"SELECT 1 FROM {hr} WHERE pk=%s AND 홀딩=%s AND (수량=%s OR 원수량=%s) LIMIT 1",
-                    (pk, AUTO_MOVING_MANAGER, qty, qty))
-        if cur.fetchone():
-            return 0
-        cur.execute(f"SELECT id, 홀딩 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) "
-                    f"AND 홀딩 != %s AND 출고일 <= %s ORDER BY 홀딩일자 LIMIT 1",
-                    (pk, qty, qty, AUTO_MOVING_MANAGER, row.get("_tab_date", "")))
-        rec = cur.fetchone()
-        if not rec:
-            return 0
-        cur.execute("SELECT id FROM warehouse_moves WHERE 예약id COLLATE utf8mb4_unicode_ci = %s "
-                    "AND COALESCE(취소,0)=0", (rec["id"],))
-        moves = [r["id"] for r in cur.fetchall()]
-    for mid in moves:
-        update_warehouse_move(conn, mid, {"취소": 1})  # 연결 예약도 여기서 같이 취소됨
-    cancel_reservation(conn, rec["id"])  # 이동이 없었거나 분리 이동이면 남은 예약 취소(이미 취소면 무시)
-    with conn.cursor() as cur:
-        cur.execute(f"UPDATE {hr} SET uid=%s WHERE id=%s", (key, rec["id"]))
-    log.info(f"  [이고 출고완료] {bl} {row.get('출고창고')} {qty}박스 — 기존 예약({rec['홀딩']}) 취소"
-             + (f", 창고이동 {len(moves)}건 취소" if moves else ""))
+        rec = _find_existing_reservation(cur, row)
+    if not rec or rec["table"] == "outbound":
+        return 0
+    hr = rec["table"]
+    if int(rec["수량"] or 0) <= qty:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM warehouse_moves WHERE 예약id COLLATE utf8mb4_unicode_ci = %s "
+                        "AND COALESCE(취소,0)=0", (rec["id"],))
+            moves = [r["id"] for r in cur.fetchall()]
+        for mid in moves:
+            update_warehouse_move(conn, mid, {"취소": 1})  # 연결 예약도 여기서 같이 취소됨
+        cancel_reservation(conn, rec["id"])
+        with conn.cursor() as cur:
+            cur.execute(f"UPDATE {hr} SET uid=%s WHERE id=%s", (key, rec["id"]))
+        note = "전체 취소" + (f", 창고이동 {len(moves)}건 취소" if moves else "")
+    else:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT * FROM {hr} WHERE id=%s AND status='ACTIVE' FOR UPDATE", (rec["id"],))
+            src = cur.fetchone()
+            if not src:
+                return 0
+            part = dict(src, id=uuid.uuid4().hex, 수량=qty, uid=key, status="CANCEL")
+            if part.get("원수량") is not None:
+                part["원수량"] = qty
+            cols = [c for c in src.keys()]
+            cur.execute(f"INSERT INTO {hr} ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+                        [part.get(c) for c in cols])
+            cur.execute(f"UPDATE {hr} SET 수량=수량-%s, 원수량=IF(원수량 IS NULL, NULL, 원수량-%s) WHERE id=%s",
+                        (qty, qty, rec["id"]))
+        note = f"{qty}박스만 취소(남은 {int(rec['수량']) - qty})"
+    log.info(f"  [이고 출고완료] {row.get('BL')} {row.get('출고창고')} {qty}박스 — 기존 예약({rec['홀딩']} {rec['메모']}) {note}")
     return 1
 
 
@@ -734,19 +780,8 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
                     if len(inv) != 1:
                         log.info(f"  [이고 자동예약] 매칭 {len(inv)}건 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
                         continue
-                    # 같은 재고에 같은 수량 예약/출고가 이미 있으면(창고이동 등록 때 생긴 제갈준
-                    # 예약 등) 이중으로 안 건다(2026-12-07 사용자 결정). 내린 건(원수량)도 포함.
-                    cur.execute(f"SELECT pk, id FROM {table} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s "
-                                f"AND 수집일 != ''", (bl, row["출고창고"], row.get("ESTNO", ""), row.get("등급", "")))
-                    src = cur.fetchone()
-                    pk = src["pk"] or src["id"]
-                    hr_table = "holding_records" if table == "inventory" else "azy_holding_records"
-                    cur.execute(
-                        f"SELECT 홀딩 FROM {hr_table} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) "
-                        f"UNION ALL SELECT 홀딩 FROM outbound WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) LIMIT 1",
-                        (pk, qty, qty, pk, qty, qty),
-                    )
-                    existing = cur.fetchone()
+                    # 같은 재고·같은 거래처에 이고 수량 이상 예약이 이미 있으면 이중으로 안 건다(2026-12-08 사용자 결정 B).
+                    existing = _find_existing_reservation(cur, row)
                     if existing:
                         log.info(f"  [이고 자동예약] 기존 예약({existing['홀딩']}) 있음 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
                         continue
@@ -765,30 +800,12 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
 
 
 def _existing_reservation_note(cur, row: dict) -> str:
-    """이고 행과 같은 재고(BL+출고창고+EST+등급 1건)에 같은 수량으로 걸린 로봇2 외 ACTIVE 예약/출고 →
-    발주장 메모용 "기존예약 제갈준(곤지암이고)". 없으면 "". auto_reserve_moving_rows의 건너뜀 기준과 같다."""
-    bl = str(row.get("BL") or "").strip()
-    qty = int(row.get("재고") or 0)
-    if not bl or qty <= 0:
+    """발주장 메모용 "기존예약 홀딩(거래처)" — 기존 예약 기준은 _find_existing_reservation과 같다."""
+    e = _find_existing_reservation(cur, row)
+    if not e:
         return ""
-    inv = _table_for_warehouse(row.get("출고창고", ""))
-    cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
-                (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
-    m = cur.fetchall()
-    if len(m) != 1:
-        return ""
-    pk = m[0]["pk"] or m[0]["id"]
-    hr = "holding_records" if inv == "inventory" else "azy_holding_records"
-    cur.execute(
-        f"SELECT 홀딩, 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) AND 홀딩 != %s "
-        f"UNION ALL SELECT 홀딩, 메모 FROM outbound WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) AND 홀딩 != %s",
-        (pk, qty, qty, AUTO_MOVING_MANAGER, pk, qty, qty, AUTO_MOVING_MANAGER),
-    )
-    names = []
-    for e in cur.fetchall():
-        client = re.sub(r"\s*\d[\d,]*\s*원|\s*\d+(?:\.\d+)?\s*kg", "", str(e["메모"] or "")).strip()
-        names.append(f"{e['홀딩']}({client})" if client else str(e["홀딩"]))
-    return ("기존예약 " + ", ".join(names))[:100] if names else ""
+    client = re.sub(r"\s*\d[\d,]*\s*원|\s*\d+(?:\.\d+)?\s*kg", "", str(e["메모"] or "")).strip()
+    return f"기존예약 {e['홀딩']}({client})"[:100] if client else f"기존예약 {e['홀딩']}"
 
 
 def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
