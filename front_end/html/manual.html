@@ -150,6 +150,7 @@ p { margin: 0; }
     <nav class="toc" style="margin-top:16px">
       <a href="#reservation">내가 예약한 재고가 왜 모자라지?</a>
       <a href="#crawling">창고 재고 크롤링 흐름</a>
+      <a href="#handover">인수인계 (수정사항)</a>
     </nav>
   </header>
 
@@ -458,6 +459,32 @@ p { margin: 0; }
         <div class="where-row"><span>재고표 모양</span><span>창고별 열 순서 정의 <span class="mono">eda_column.py</span></span></div>
         <div class="where-row"><span>상품 이름 통일</span><span>이름 바꾸기 규칙 <span class="mono">replace_name.py</span></span></div>
       </div>
+    </div>
+  </section>
+  <!-- ═══════════ 3. 인수인계 ═══════════ -->
+  <section class="chapter" id="handover">
+    <div>
+      <div class="eyebrow">3</div>
+      <h2 class="chapter-title">인수인계 (수정사항)</h2>
+      <p class="lead">최근 바뀐 동작을 날짜순으로 정리했습니다. 이고 재고 차감은 2026-08-31부터 꺼져 있어, 로봇2 예약이 가용재고에서 이중으로 빠지지 않습니다.</p>
+    </div>
+    <div class="table-scroll">
+      <table class="sites">
+        <thead><tr><th>날짜</th><th>어디</th><th>무엇이 바뀌었나</th></tr></thead>
+        <tbody>
+          <tr><td>12/7</td><td>예약현황·상세 팝업·타창고매출</td><td style="white-space:normal;font-weight:400">비고를 넣어 수량을 내린 건은 수량 옆에 <b>(내림)</b> 표시. 예약현황에는 출고일이 오늘 이후인 내림 건도 보임(기록용)</td></tr>
+          <tr><td>12/7</td><td>창고취합 시트(Apps Script)</td><td style="white-space:normal;font-weight:400">이고분: 배차자 <b>새벽·1616</b> 제외, <b>출고분·이체분·물건</b>이 들어간 행 제외. <b>매출처·출고증</b> 열 추가 (코드: apps_script/창고취합.gs)</td></tr>
+          <tr><td>12/7</td><td>재고장 이고 비고</td><td style="white-space:normal;font-weight:400">직배 → <b>이고일자 + 매출처</b> (예: 12/8 소리소, '전량' 뺌). 미트박스·싱싱배송 → <b>이고일자 + 이동창고</b> (예: 12/8 미트박스)</td></tr>
+          <tr><td>12/7</td><td>이고 자동예약 (로봇2)</td><td style="white-space:normal;font-weight:400">창고취합 오늘·내일 탭 행이 재고장과 <b>BL+출고창고+EST+등급</b>으로 딱 1건 맞으면 <b>로봇2</b> 이름으로 예약. 출고일 = 탭 날짜. 같은 재고에 같은 수량 예약이 이미 있으면 건너뜀. 한 번 건 행은 취소해도 다시 안 걺</td></tr>
+          <tr><td>12/7</td><td>로봇2 숨김</td><td style="white-space:normal;font-weight:400">로봇2 예약은 타창고매출에 안 보이고, 출고일이 돼도 타창고매출로 넘어가지 않음</td></tr>
+          <tr><td>12/7</td><td>출고증 = 출고 내려감</td><td style="white-space:normal;font-weight:400"><b>당일 탭</b>에서 출고증 칸이 채워지면 재고장 이고 표시가 내려가고 로봇2 예약은 자동 완료. 내일 탭은 출고증이 있어도 그대로 둠</td></tr>
+          <tr><td>12/8</td><td>발주장 자동 추가</td><td style="white-space:normal;font-weight:400">창고취합 이고 행(오늘·내일 탭)을 발주장에 자동으로 넣음. 출고일 = 탭 날짜라 내일 건은 내일 발주장에 보임. 한 번만 넣고, 직원이 고친 내용은 덮지 않음. 지운 행은 시트에 남아 있으면 다시 들어올 수 있음</td></tr>
+          <tr><td>12/8</td><td>로봇2 예약 완료 보완</td><td style="white-space:normal;font-weight:400">예약 후 시트 행 내용이 바뀌어도, 같은 BL·창고·수량·출고일이면 출고증이 채워질 때 완료 처리</td></tr>
+          <tr><td>12/8</td><td>로봇2 예약 거래처</td><td style="white-space:normal;font-weight:400">매출처가 비어 있으면 이동창고 이름 사용 (예: 12/8 배민)</td></tr>
+          <tr><td>12/8</td><td>거래처 표시</td><td style="white-space:normal;font-weight:400">띄어쓰기가 있는 거래처가 앞부분만 보이던 문제 수정 (예: '12/9 정육점닷컴'이 '12/9'로만 보이던 것). 단가(…원)·중량(…kg)만 떼고 이름은 전부 보임</td></tr>
+          <tr><td>12/8</td><td>내림 건 가용재고</td><td style="white-space:normal;font-weight:400">비고를 넣어 수량을 내린 건도 <b>출고일 오전 8시까지</b>는 원수량만큼 가용재고에서 빠짐. 전날 미리 내린 내일 출고분이 가용으로 풀려 이중 판매되던 문제 방지 (사례: 스미스필드 717 목전지 오로라CS 60박스)</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 </div>
