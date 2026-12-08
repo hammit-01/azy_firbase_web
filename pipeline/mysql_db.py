@@ -713,6 +713,33 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
     return made
 
 
+def _existing_reservation_note(cur, row: dict) -> str:
+    """이고 행과 같은 재고(BL+출고창고+EST+등급 1건)에 같은 수량으로 걸린 로봇2 외 ACTIVE 예약/출고 →
+    발주장 메모용 "기존예약 제갈준(곤지암이고)". 없으면 "". auto_reserve_moving_rows의 건너뜀 기준과 같다."""
+    bl = str(row.get("BL") or "").strip()
+    qty = int(row.get("재고") or 0)
+    if not bl or qty <= 0:
+        return ""
+    inv = _table_for_warehouse(row.get("출고창고", ""))
+    cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
+                (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
+    m = cur.fetchall()
+    if len(m) != 1:
+        return ""
+    pk = m[0]["pk"] or m[0]["id"]
+    hr = "holding_records" if inv == "inventory" else "azy_holding_records"
+    cur.execute(
+        f"SELECT 홀딩, 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) AND 홀딩 != %s "
+        f"UNION ALL SELECT 홀딩, 메모 FROM outbound WHERE pk=%s AND status='ACTIVE' AND (수량=%s OR 원수량=%s) AND 홀딩 != %s",
+        (pk, qty, qty, AUTO_MOVING_MANAGER, pk, qty, qty, AUTO_MOVING_MANAGER),
+    )
+    names = []
+    for e in cur.fetchall():
+        client = re.sub(r"\s*\d[\d,]*\s*원|\s*\d+(?:\.\d+)?\s*kg", "", str(e["메모"] or "")).strip()
+        names.append(f"{e['홀딩']}({client})" if client else str(e["홀딩"]))
+    return ("기존예약 " + ", ".join(names))[:100] if names else ""
+
+
 def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
     """창고 취합 이고 행(오늘+내일 탭) → 발주장(sales) 자동 추가(2026-12-08 사용자 요청).
     출고일=탭 날짜라 내일 탭 행은 내일 발주장에 뜬다. id=md5(moving_row_key)로 고정해
@@ -769,6 +796,11 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                     if cur.rowcount:
                         added += 1
                         order += 1
+                # 기존 예약(로봇2 외) 표시(2026-12-08) — 메모가 비었거나 자동 메모("기존예약…")일 때만 덮는다.
+                memo = "" if row.get("_cancelled") or row.get("_processed") else _existing_reservation_note(cur, row)
+                cur.execute(
+                    "UPDATE sales SET 메모=%s WHERE id=%s AND (COALESCE(메모,'')='' OR 메모 LIKE '기존예약%%') "
+                    "AND COALESCE(메모,'') != %s", (memo, sid, memo))
                 if row.get("_cancelled"):
                     # 시트에서 취소된 행 → 발주장 취소 체크(빨간 글씨). 해제는 안 함 — 직원 체크를 덮지 않게.
                     cur.execute("UPDATE sales SET 배송취소=1 WHERE id=%s AND 배송취소=0", (sid,))
