@@ -641,16 +641,23 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
                 # 취소한 예약 uid에 행 키를 남겨 다음 사이클에 같은 수량 다른 예약까지 또 취소하지 않게 한다.
                 if not ids and not cancel:
                     with conn.cursor() as cur:
-                        cur.execute("SELECT 1 FROM holding_records WHERE uid=%s UNION ALL "
-                                    "SELECT 1 FROM azy_holding_records WHERE uid=%s LIMIT 1", (key, key))
+                        cur.execute("SELECT 1 FROM holding_records WHERE uid IN (%s,%s) UNION ALL "
+                                    "SELECT 1 FROM azy_holding_records WHERE uid IN (%s,%s) LIMIT 1",
+                                    (key, "s" + key, key, "s" + key))
                         done_before = cur.fetchone()
                     if not done_before:
                         done += _cancel_existing_for_shipped(conn, row, key)
                 for rec_id in ids:
                     # 출고증 내려오면 로봇2 예약은 취소(2026-12-08 사용자 규칙 — 출고는 출고증 쪽에서 잡힘)
                     if cancel_reservation(conn, rec_id):
+                        # 출고증·시트취소로 취소한 예약은 uid 앞에 s/c를 붙여 둔다 — 출고증을 지우거나 시트 취소를
+                        # 풀면 auto_reserve_moving_rows가 "이미 건 행"으로 안 보고 다시 예약한다(2026-12-08 사용자 지적).
+                        # 사람이 예약현황에서 직접 취소한 건 uid가 그대로라 계속 안 되살아난다.
+                        with conn.cursor() as cur:
+                            for t in ("holding_records", "azy_holding_records"):
+                                cur.execute(f"UPDATE {t} SET uid=%s WHERE id=%s", (("c" if cancel else "s") + key, rec_id))
                         done += 1
-                        log.info(f"  [{label}] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 {'취소' if cancel else '완료'} 처리")
+                        log.info(f"  [{label}] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 취소 처리")
         except Exception as e:
             log.warning(f"  [{label}] 실패: {row.get('BL')} — {e}")
     return done
