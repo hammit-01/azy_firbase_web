@@ -507,7 +507,7 @@ def run_pipeline():
                 except Exception as e:
                     log.warning(f"익일 이고 미리보기 로드 실패: {e}")
                     moving_next_all = []
-                # 새벽마장은 전날 15:20부터 내일 탭 출고증도 "출고 내려감"이라 같이 뺀다(2026-12-08)
+                # 출고 내려간 내일 탭 행도 빼 둔다(지금 규칙상 내일 탭은 출고 처리 안 함 — 방어용, 2026-12-08)
                 moving_rows_next = [r for r in moving_next_all
                                     if not r.get("_cancelled") and not r.get("_processed") and not r.get("_shipped")]
                 with _get_conn() as conn:

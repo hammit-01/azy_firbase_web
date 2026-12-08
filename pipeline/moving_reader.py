@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from pipeline.mysql_db import moving_client_label, majang_kind
+from pipeline.mysql_db import moving_client_label
 
 log = logging.getLogger("moving_reader")
 
@@ -101,19 +101,11 @@ def load_moving_rows(dt=None) -> list[dict]:
         from_wh = str(row.get(_COL["warehouse"], "") or "").strip()
         dispatcher = re.sub(r"\s+", "", str(row.get(_COL["dispatcher"], "") or ""))
         slip = str(row.get(_COL["slip"], "") or "").strip()
-        # 출고증 = 출고 내려감 판정(2026-12-08 사용자 규칙):
-        # - 새벽마장(새벽, 곤→마장): 작성일(출고일 전날) 15:20부터 내일 탭 출고증도 처리, 당일 탭은 바로
-        # - 오후마장(1616, 곤→마장): 당일 12:00 이후에만 처리
-        # - 나머지: 당일 탭만(내일 탭은 출고증이 있어도 아님, 2026-12-07)
-        # ponytail: "작성일"을 달력상 전날로 봄 — 금요일에 월요일 탭은 안 읽음(오늘·내일 탭만 읽어서).
-        kind = majang_kind({"이동창고": to_wh, "출고창고": from_wh, "배차자": dispatcher})
+        # 출고증 = 출고 내려감 판정(2026-12-08 사용자 규칙, 당일 탭만 — 내일 탭은 출고증이 있어도 아님):
+        # - 배차자 새벽: 출고일 당일 08:10부터(전날 미리 적힌 출고증으로 새벽 출고 전에 예약이 풀리지 않게)
+        # - 1616·나머지: 출고증이 적히면 바로
         now_t = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%H:%M")
-        if kind == "새벽마장":
-            shipped = bool(slip) and (is_today or now_t >= "15:20")
-        elif kind == "오후마장":
-            shipped = bool(slip) and is_today and now_t >= "12:00"
-        else:
-            shipped = is_today and bool(slip)
+        shipped = is_today and bool(slip) and (dispatcher != "새벽" or now_t >= "08:10")
         result.append({
             "id":     f"{today}_{i}",
             "상품명":  item,
