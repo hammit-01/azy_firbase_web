@@ -700,6 +700,12 @@ def _client_key(text) -> str:
     return re.sub(r"\s+", "", t)
 
 
+def _same_client(memo, party_key: str) -> bool:
+    """같은 재고 안에서 거래처 비교 — 한쪽이 다른 쪽을 포함하면 같은 거래처("설반" ↔ "설반에프", 2026-12-09)."""
+    k = _client_key(memo)
+    return bool(k) and (k in party_key or party_key in k)
+
+
 def _find_existing_reservation(cur, row: dict):
     """이고 행의 "기존 예약"(2026-12-08 사용자 결정 B) — 같은 재고(BL+출고창고+EST+등급 1건)에
     거래처(시트 매출처)가 같고 수량이 이고 수량 이상인 로봇2 외 ACTIVE 예약/출고. 여러 건이면
@@ -721,7 +727,7 @@ def _find_existing_reservation(cur, row: dict):
         cur.execute(f"SELECT id, 홀딩, 메모, 수량, 출고일 FROM {t} WHERE pk=%s AND status='ACTIVE' "
                     f"AND GREATEST(수량, COALESCE(원수량,0)) >= %s AND 홀딩 != %s",
                     (pk, qty, AUTO_MOVING_MANAGER))
-        found += [dict(r, table=t) for r in cur.fetchall() if _client_key(r["메모"]) == party]
+        found += [dict(r, table=t) for r in cur.fetchall() if _same_client(r["메모"], party)]
     if not found:
         return None
     from datetime import datetime
@@ -929,7 +935,7 @@ def _qty_check_needed(cur, row: dict) -> bool:
     if party:
         cur.execute(f"SELECT 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND 홀딩 != %s AND 수량 < %s",
                     (pk, AUTO_MOVING_MANAGER, qty))
-        if any(_client_key(r["메모"]) == party for r in cur.fetchall()):
+        if any(_same_client(r["메모"], party) for r in cur.fetchall()):
             return True
     held = ("SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND "
             "CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END),0) AS t FROM {} WHERE pk=%s AND status='ACTIVE'")
