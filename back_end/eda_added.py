@@ -143,7 +143,7 @@ def aurora(data):
 
 _DAEJAE_GRADE_RE = re.compile(r"(SE|CH|PS|PR)")
 _DAEJAE_BRAND_RE = re.compile(
-    r"(SHOWCASE\(5STAR\)|5STAR|EXCEL|SADIA|INCARLOPSA|PERDIGAO|PPCS|SWIFT|SEARA|NATIONAL)"
+    r"(SHOWCASE\(5STAR\)|5STAR|EXCEL|SADIA|INCARLOPSA|PERDIGAO|PPCS|SWIFT|SEARA|NATIONAL|SMITHFIELD)"
 )
 _DAEJAE_PAREN_RE = re.compile(r"\(.*?\)")
 _DAEJAE_ALNUM_RE = re.compile(r"^[A-Za-z0-9]*$")
@@ -202,7 +202,10 @@ def daejae(data):
     parsed = s.apply(_parse_daejae_info)
     df["등급"]  = parsed.apply(lambda t: t[1])
     df["브랜드"] = parsed.apply(lambda t: t[2])
+    # 상품명에서 EST를 못 뽑으면 사이트 ESTNO 칸 값을 쓴다 — 비면 다른 로트가 한 pk로 합쳐짐(2026-12-08 목전지 413/18079)
+    site_est = df["ESTNO"].astype(str).str.replace("#", "", regex=False).str.strip() if "ESTNO" in df.columns else ""
     df["ESTNO"] = parsed.apply(lambda t: t[3])
+    df["ESTNO"] = df["ESTNO"].where(df["ESTNO"].notna(), site_est.replace({"": None, "nan": None, "None": None}) if "ESTNO" in data.columns else None)
 
     name_prefix = parsed.apply(lambda t: t[0])
     has_prefix = name_prefix.astype(bool)
