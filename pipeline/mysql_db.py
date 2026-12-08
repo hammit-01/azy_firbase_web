@@ -728,7 +728,7 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
             # 직원이 손대지 않았으면(전표·취소·단가·배송 비어 있음) 지운다.
             skip_wh = ("마장", "수탁출고")
             cur.execute(
-                "DELETE FROM sales WHERE 비고 LIKE '이고→%%' AND 창고 IN (%s,%s) "
+                "DELETE FROM sales WHERE 자동=1 AND 창고 IN (%s,%s) "
                 "AND 전표=0 AND 배송취소=0 AND COALESCE(단가,0)=0 AND COALESCE(배송,'')=''", skip_wh)
             for row in rows:
                 if not str(row.get("이동창고") or "").strip():
@@ -739,13 +739,14 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
                 client = (party or row.get("이동창고") or "")[:50]
-                note = ("이고→" + str(row.get("이동창고") or ""))[:50]
+                # 비고 = 이동창고 그대로(2026-12-08 "이고→" 접두어 뺌). 자동으로 넣은 행 구분은 자동=1 칸으로.
+                note = str(row.get("이동창고") or "")[:50]
                 qty = int(row.get("재고") or 0)
                 # 시트에서 매출처가 나중에 채워지거나 바뀌면 키가 달라져 같은 건이 두 줄 생기던 문제(2026-12-08) —
                 # 날짜·품목·BL·수량·창고·이동창고가 같은 행이 이미 있으면 새로 안 넣고 거래처만 시트 값으로 맞춘다.
                 # ponytail: 같은 품목·수량을 매출처만 달리해 두 건 보내면 한 줄로 합쳐짐. 생기면 매출처까지 비교.
                 cur.execute(
-                    "SELECT id, 거래처 FROM sales WHERE 출고일=%s AND 상품명=%s AND BL=%s AND 수량=%s AND 창고=%s AND 비고=%s "
+                    "SELECT id, 거래처 FROM sales WHERE 출고일=%s AND 상품명=%s AND BL=%s AND 수량=%s AND 창고=%s AND 비고=%s AND 자동=1 "
                     "ORDER BY id=%s DESC, 정렬순서 LIMIT 1",
                     (row.get("_tab_date", ""), row.get("상품명", ""), row.get("BL", ""), qty, row.get("출고창고", ""), note, sid),
                 )
@@ -757,8 +758,8 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                         cur.execute("UPDATE sales SET 거래처=%s WHERE id=%s", (client, sid))
                 else:
                     cur.execute(
-                        "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서, 자동) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1)",
                         (sid, client, row.get("상품명", ""), row.get("브랜드", ""), row.get("등급", ""), row.get("ESTNO", ""),
                          qty, row.get("BL", ""), row.get("출고창고", ""), note, row.get("_tab_date", ""), order),
                     )

@@ -413,7 +413,7 @@ export function showOrderSheetInsertModal() {
                 <label class="mi-field-sm">단가<input type="number" class="mi-price" min="0"></label>
                 <label class="mi-field-lg">BL/매입처<input type="text" class="mi-bl" placeholder="BL"></label>
                 <label class="mi-field-sm">창고<input type="text" class="mi-wh" placeholder="창고"></label>
-                <label class="mi-field-lg">비고<input type="text" class="mi-remark"></label>
+                <label class="mi-field-lg">구분<input type="text" class="mi-remark"></label>
                 <label class="mi-field-md">배송${driverAutocomplete("mi-driver")}</label>
                 <label class="mi-field-lg">메모<input type="text" class="mi-memo"></label>
                 <label class="mi-field-md">출고일<input type="date" class="mi-date" title="비우면 오늘"></label>

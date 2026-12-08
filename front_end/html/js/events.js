@@ -940,6 +940,10 @@ export function bindEvents() {
             state.orderSheetDriverFilter = e.target.value;
             renderOrderSheetTab();
         }
+        if (e.target.id === "order-sheet-note-filter") {
+            state.orderSheetNoteFilter = e.target.value;
+            renderOrderSheetTab();
+        }
         if (e.target.id === "changes-warehouse-filter") {
             state.changesWarehouseFilter = e.target.value;
             renderChangesTab();

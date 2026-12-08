@@ -2341,15 +2341,22 @@ export async function renderOrderSheetTab() {
         search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetClientFilter, brandField: "거래처",
     });
     const drivers = [...new Set(rows.map(r => r.배송).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+    // 구분(비고 칸, 2026-12-08 열 이름 변경) 필터 — 이고 행은 이동창고 이름이 들어 있음
+    const notes = [...new Set(rows.map(r => r.비고).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const driverFilterHtml = `
         <select id="order-sheet-driver-filter" class="reservations-filter-select">
             <option value="">배송 전체</option>
             ${drivers.map(d => `<option value="${d}" ${d === state.orderSheetDriverFilter ? "selected" : ""}>${d}</option>`).join("")}
         </select>
+        <select id="order-sheet-note-filter" class="reservations-filter-select">
+            <option value="">구분 전체</option>
+            ${notes.map(n => `<option value="${attrEscape(n)}" ${n === state.orderSheetNoteFilter ? "selected" : ""}>${n}</option>`).join("")}
+        </select>
     `;
     rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, "", "");
     if (state.orderSheetClientFilter) rows = rows.filter(r => r.거래처 === state.orderSheetClientFilter);
     if (state.orderSheetDriverFilter) rows = rows.filter(r => r.배송 === state.orderSheetDriverFilter);
+    if (state.orderSheetNoteFilter) rows = rows.filter(r => r.비고 === state.orderSheetNoteFilter);
     rows = sortOrderSheetRows(rows);
     const searchHadFocus = document.activeElement?.id === "order-sheet-search";
 
@@ -2390,7 +2397,7 @@ export async function renderOrderSheetTab() {
             <thead>
                 <tr>
                     <th></th><th>순서</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
-                    <th>박스</th><th>단가</th><th>BL/매입처</th><th>창고</th><th>비고</th><th>배송</th><th>전표</th><th>취소</th><th>메모</th><th></th>
+                    <th>박스</th><th>단가</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>배송</th><th>전표</th><th>취소</th><th>메모</th><th></th>
                 </tr>
             </thead>
             <tbody class="order-sheet-tbody">${rowsHtml}</tbody>
