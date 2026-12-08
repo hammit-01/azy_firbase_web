@@ -544,6 +544,12 @@ def run_pipeline():
                         log.info(f"이고 취소 {undone}건 자동예약 취소 처리")
                 except Exception as e:
                     log.warning(f"이고 취소 처리 실패: {e}")
+                # 3-2d. 출고증을 지운 당일 이고 행 — 출고증 때문에 취소·차감했던 기존 예약 되돌리기(2026-12-08).
+                try:
+                    from pipeline.mysql_db import restore_unshipped_existing
+                    restore_unshipped_existing(moving_all)
+                except Exception as e:
+                    log.warning(f"이고 기존예약 되돌리기 실패: {e}")
                 # 3-2c. 시트에서 BL·창고·수량 등이 바뀐 행의 옛 로봇2 예약·발주장 줄 정리(2026-12-08).
                 # 새 예약보다 먼저 — 옛 예약이 가용재고를 잡고 있어 새 예약이 부족으로 막히지 않게.
                 try:

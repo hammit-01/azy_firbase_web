@@ -814,6 +814,56 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
     return made
 
 
+def restore_unshipped_existing(rows: list[dict]) -> int:
+    """출고증을 지운 당일 이고 행 → _cancel_existing_for_shipped가 취소·차감한 기존 예약을 되돌린다(2026-12-08 사용자 요청).
+    취소 기록은 uid=행키·로봇2 외·CANCEL로 찾는다.
+    - 연결된 창고이동이 취소돼 있으면 그 이동의 취소를 풀어 예약을 살린다(분리 이동이면 형제에서 다시 떼어냄).
+    - 같은 담당자·거래처의 ACTIVE 예약이 있으면(10개 중 5개만 뗀 경우) 수량을 거기에 더해 합친다.
+    - 없으면 그 예약을 다시 ACTIVE로.
+    되돌린 기록은 uid 앞에 r을 붙여 재처리 방지 — 다시 출고증이 오면 또 취소된다."""
+    done = 0
+    for row in rows:
+        if row.get("_shipped") or row.get("_cancelled") or row.get("_processed"):
+            continue
+        key = moving_row_key(row)
+        try:
+            with get_conn() as conn:
+                for hr in ("holding_records", "azy_holding_records"):
+                    with conn.cursor() as cur:
+                        cur.execute(f"SELECT * FROM {hr} WHERE uid=%s AND status='CANCEL' AND 홀딩 != %s",
+                                    (key, AUTO_MOVING_MANAGER))
+                        recs = cur.fetchall()
+                    for rec in recs:
+                        with conn.cursor() as cur:
+                            cur.execute("SELECT id FROM warehouse_moves WHERE 예약id COLLATE utf8mb4_unicode_ci = %s "
+                                        "AND COALESCE(취소,0)=1", (rec["id"],))
+                            moves = [r["id"] for r in cur.fetchall()]
+                        how = ""
+                        if moves:
+                            for mid in moves:
+                                update_warehouse_move(conn, mid, {"취소": 0})
+                            how = f"창고이동 {len(moves)}건 취소 해제"
+                        else:
+                            with conn.cursor() as cur:
+                                cur.execute(f"SELECT id FROM {hr} WHERE pk=%s AND 홀딩=%s AND COALESCE(메모,'')=%s "
+                                            f"AND status='ACTIVE' AND id != %s ORDER BY 홀딩일자 LIMIT 1",
+                                            (rec["pk"], rec["홀딩"], rec["메모"] or "", rec["id"]))
+                                sib = cur.fetchone()
+                                if sib:
+                                    cur.execute(f"UPDATE {hr} SET 수량=수량+%s WHERE id=%s", (int(rec["수량"] or 0), sib["id"]))
+                                    how = f"{rec['수량']}박스 되돌림(합침)"
+                                else:
+                                    cur.execute(f"UPDATE {hr} SET status='ACTIVE', released_at='' WHERE id=%s", (rec["id"],))
+                                    how = "예약 다시 살림"
+                        with conn.cursor() as cur:
+                            cur.execute(f"UPDATE {hr} SET uid=%s WHERE id=%s", ("r" + key, rec["id"]))
+                        done += 1
+                        log.info(f"  [이고 출고증 삭제] {row.get('BL')} {row.get('출고창고')} — 기존 예약({rec['홀딩']} {rec['메모']}) {how}")
+        except Exception as e:
+            log.warning(f"  [이고 출고증 삭제] 되돌리기 실패: {row.get('BL')} — {e}")
+    return done
+
+
 def cleanup_stale_moving_rows(rows: list[dict]) -> int:
     """시트에서 BL·창고·수량·매출처 등이 바뀌어 행 키가 달라졌을 때 옛 키로 남은 것 정리(2026-12-08 사용자 지적).
     - 로봇2 ACTIVE 예약(uid=moving:…) 중 출고일이 읽은 탭 날짜인데 지금 시트에 그 키가 없는 것 → 취소.
