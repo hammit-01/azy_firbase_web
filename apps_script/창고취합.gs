@@ -350,7 +350,7 @@ function B_extractTodayRows(source, date) {
             return v === '' || v === null;
         })) continue;
 
-        if (c.done >= 0 && isTrue(row[c.done])) continue;
+        // (2026-12-08) 처리(입고 완료) 행도 넘김 — '처리' 열로 표시돼 사이트가 재고장·예약에선 빼고 발주장 출고증만 맞춤
 
         // 품목 없는 행(체크박스만 있는 빈 줄 등)은 제외
         if (c.item >= 0 && !normalize(row[c.item])) continue;

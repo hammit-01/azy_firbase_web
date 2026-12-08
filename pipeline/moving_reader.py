@@ -79,10 +79,8 @@ def load_moving_rows(dt=None) -> list[dict]:
         item = str(row.get(_COL["item"], "") or "").strip()
         if not item:
             continue
-        if row.get(_COL["processed"]) in _TRUTHY:
-            # 이미 '처리' 열에 체크된(입고 완료로 확정 표시된) 행 — 매 사이클
-            # 도착 재확인을 반복할 필요 없이 그냥 건너뛴다.
-            continue
+        # '처리'(입고 완료) 체크된 행 — 재고장·예약에서는 빼고(scheduler.py), 발주장 출고증 갱신에만 쓴다(2026-12-08).
+        processed = row.get(_COL["processed"]) in _TRUTHY
         try:
             qty = int(float(str(row.get(_COL["qty"], "") or "0").replace(",", "")))
         except (ValueError, TypeError):
@@ -115,6 +113,7 @@ def load_moving_rows(dt=None) -> list[dict]:
             "출고증": str(row.get(_COL["slip"], "") or "").strip(),  # 발주장 출고증 칸(2026-12-08)
             # 시트에서 취소된 행 — 발주장 취소 표시에만 쓰고 재고장·예약에는 안 넘긴다(scheduler.py).
             "_cancelled": row.get(_COL["cancel"]) in _TRUTHY,
+            "_processed": processed,
             # 오늘 탭은 시트의 "수정사항" 메모를 그대로 노출(기존 동작 유지),
             # 내일 탭은 이 메모를 덮고 "익일 이고" 태그로 확정 — scheduler.py의
             # 재차감 제외 필터와 firebase.js의 미리보기 구분이 이 문자열과
@@ -136,7 +135,7 @@ def load_moving_rows(dt=None) -> list[dict]:
     deduped = []
     for row in result:
         key = (row["상품명"], row["브랜드"], row["등급"], row["ESTNO"],
-               row["BL"], row["이력번호"], row["출고창고"], row["이동창고"], row["재고"], row["_cancelled"])
+               row["BL"], row["이력번호"], row["출고창고"], row["이동창고"], row["재고"], row["_cancelled"], row["_processed"])
         if key in seen:
             log.warning(f"  [이고] 중복 행 스킵: {row['상품명'][:20]} / {row['BL']} (첫 등장: {seen[key]})")
             continue
