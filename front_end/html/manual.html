@@ -483,6 +483,17 @@ p { margin: 0; }
           <tr><td>12/8</td><td>로봇2 예약 거래처</td><td style="white-space:normal;font-weight:400">매출처가 비어 있으면 이동창고 이름 사용 (예: 12/8 배민)</td></tr>
           <tr><td>12/8</td><td>거래처 표시</td><td style="white-space:normal;font-weight:400">띄어쓰기가 있는 거래처가 앞부분만 보이던 문제 수정 (예: '12/9 정육점닷컴'이 '12/9'로만 보이던 것). 단가(…원)·중량(…kg)만 떼고 이름은 전부 보임</td></tr>
           <tr><td>12/8</td><td>내림 건 가용재고</td><td style="white-space:normal;font-weight:400">비고를 넣어 수량을 내린 건도 <b>출고일 오전 8시까지</b>는 원수량만큼 가용재고에서 빠짐. 전날 미리 내린 내일 출고분이 가용으로 풀려 이중 판매되던 문제 방지 (사례: 스미스필드 717 목전지 오로라CS 60박스)</td></tr>
+          <tr><td>12/8</td><td>창고취합 시트(Apps Script)</td><td style="white-space:normal;font-weight:400">이고분에 <b>취소</b> 열 추가, <b>처리(입고 완료)</b>된 행도 넘김 — 처리된 행은 재고장·예약에서는 빠지고 발주장 출고증만 맞춤</td></tr>
+          <tr><td>12/8</td><td>대재냉장 목전지</td><td style="white-space:normal;font-weight:400">브랜드에 SMITHFIELD 인식 추가 — EST가 다른 두 로트(413·18079)가 한 줄로 합쳐지던 문제 수정</td></tr>
+          <tr><td>12/8</td><td>발주장 열·필터</td><td style="white-space:normal;font-weight:400">열 순서: <b>출고증</b>(창고취합 출고증 값) · 구분 · 품목 · 브랜드 · 등급 · EST · 박스 · BL · 창고 · 거래처 · 메모. 출고/계근/상치/단가/배송/전표/취소 열 제거. 필터: 창고 · <b>구분</b> · 검색 · <b>거래처</b> · <b>출고일</b>(비우면 오늘, 고른 날짜로 행 추가). 정렬은 거래처 오름차순</td></tr>
+          <tr><td>12/8</td><td>발주장 이고 행</td><td style="white-space:normal;font-weight:400">구분 = 이동창고 이름('이고→' 뺌). 출고창고가 <b>마장·수탁출고</b>인 이고는 안 넣음. 시트에서 취소된 행은 빨간 글씨(취소). 기존 예약이 걸린 행은 메모에 <b>기존예약 담당자(거래처)</b> 자동 표시</td></tr>
+          <tr><td>12/8</td><td>이고 규칙표</td><td style="white-space:normal;font-weight:400"><b>BL에 한글</b>이 있는 행 제외. 예약 거래처·재고장 이고 표시 = 이고일자 + 이동창고 (곤지암 → <b>곤지암 이고</b>, 마장·배민·수탁·미트박스는 그대로). <b>직배만</b> 이고일자 + 매출처 ('전량' 뺌)</td></tr>
+          <tr><td>12/8</td><td>기존 예약 판정</td><td style="white-space:normal;font-weight:400">같은 재고(BL·창고·EST·등급)에 <b>거래처가 같고</b>('전량'·단가·kg·띄어쓰기 빼고 비교) 수량이 이고 수량 <b>이상</b>인 로봇2 외 예약이 있으면 기존 예약 → 로봇2는 추가 예약 안 함. 매출처가 비어 있으면 기존 예약 없음으로 봄. 시트 창고 줄임말도 찾음 (효성 → 효성냉장)</td></tr>
+          <tr><td>12/8</td><td>출고증 입력 시</td><td style="white-space:normal;font-weight:400"><b>당일 탭</b>만. 로봇2 예약은 <b>취소</b>(12/7의 '완료'에서 변경). 기존 예약은 이고 수량만큼만 줄임(10개 중 5개 → 5개 남음), 같으면 전체 취소 + 연결된 창고이동도 취소 표시. 재고장 이고 표시 내려감. 내일 탭은 출고증이 있어도 안 건드림</td></tr>
+          <tr><td>12/8</td><td>출고증 삭제 시</td><td style="white-space:normal;font-weight:400">로봇2 예약 다시 잡힘. 기존 예약은 원래 수량으로 되돌림(창고이동 취소도 풀림). 예약현황에서 사람이 직접 취소한 로봇2 예약은 되살아나지 않음</td></tr>
+          <tr><td>12/8</td><td>시트 취소 체크 시</td><td style="white-space:normal;font-weight:400">로봇2 예약 자동 취소, 발주장 취소 표시. 취소를 풀면 로봇2 예약 다시 잡힘</td></tr>
+          <tr><td>12/8</td><td>시트 행 수정·삭제 시</td><td style="white-space:normal;font-weight:400">BL·창고·수량·매출처 등을 바꾸거나 행을 지우면 옛 로봇2 예약 취소 + 발주장 옛 줄 삭제 후 새 값으로 다시 잡음. 시트를 못 읽은 사이클은 정리 안 함(오류로 한꺼번에 취소되는 것 방지)</td></tr>
+          <tr><td>12/8</td><td>로봇2가 예약 못 거는 경우</td><td style="white-space:normal;font-weight:400">재고장에 맞는 재고가 0건·2건 이상일 때, 가용재고가 이고 수량보다 적을 때(예: 작업삼겹 MEDURA607866 재고 5 / 시트 7) — 서버 로그에 '건너뜀' 사유가 남음</td></tr>
         </tbody>
       </table>
     </div>
