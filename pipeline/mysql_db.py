@@ -724,9 +724,17 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
         with conn.cursor() as cur:
             cur.execute("SELECT COALESCE(MAX(정렬순서), -1) + 1 AS next FROM sales")
             order = cur.fetchone()["next"]
+            # 출고창고가 마장·수탁출고인 이고는 발주장에 안 올린다(2026-12-08 사용자 요청). 이미 들어간 것도
+            # 직원이 손대지 않았으면(전표·취소·단가·배송 비어 있음) 지운다.
+            skip_wh = ("마장", "수탁출고")
+            cur.execute(
+                "DELETE FROM sales WHERE 비고 LIKE '이고→%%' AND 창고 IN (%s,%s) "
+                "AND 전표=0 AND 배송취소=0 AND COALESCE(단가,0)=0 AND COALESCE(배송,'')=''", skip_wh)
             for row in rows:
                 if not str(row.get("이동창고") or "").strip():
                     continue  # 시트에 아직 입력 중인 행(이동창고 빈칸) — 다 채운 뒤 들어오게(2026-12-08 작업목심 중복)
+                if str(row.get("출고창고") or "").replace(" ", "") in skip_wh:
+                    continue
                 dest = str(row.get("이동창고") or "").replace(" ", "")
                 party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
