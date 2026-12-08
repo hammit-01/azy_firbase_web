@@ -586,6 +586,10 @@ def moving_row_key(row: dict) -> str:
     return "moving:" + hashlib.md5(raw.encode("utf-8")).hexdigest()[:16]
 
 
+# 매출처 대신 이동창고 이름을 거래처로 쓰는 곳(미트박스·싱싱배송 12/7, 마장 12/8)
+_DEST_AS_CLIENT = ("미트박스", "싱싱배송", "마장")
+
+
 def moving_client_label(row: dict) -> str:
     """자동예약 거래처·재고장 비고 — "이고일자 매출처"(예: 12/8 소리소, "전량" 뺌). 미트박스·싱싱배송은
     "이고일자 이동창고"(예: 12/8 미트박스)."""
@@ -596,17 +600,19 @@ def moving_client_label(row: dict) -> str:
         date = ""
     # 미트박스/싱싱배송은 매출처 대신 이동창고 이름, 직배 등은 매출처(2026-12-07 공지 기준)
     dest = str(row.get("이동창고") or "").replace(" ", "")
-    name = dest if dest in ("미트박스", "싱싱배송") else (re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip()) or dest)
+    name = dest if dest in _DEST_AS_CLIENT else (re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip()) or dest)
     return f"{date} {name}".strip()
 
 
-def complete_shipped_moving_reservations(rows: list[dict]) -> int:
+def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False) -> int:
     """당일 탭 이고 행 중 출고증이 채워진(=출고 내려간, row["_shipped"]) 행의 자동예약
     (uid=moving_row_key)을 완료 처리(2026-12-07). 내일 탭 행은 _shipped가 항상 False라
-    안 건드린다. 자동예약이 아닌 다른 담당자 예약은 손대지 않는다."""
+    안 건드린다. 자동예약이 아닌 다른 담당자 예약은 손대지 않는다.
+    cancel=True면 시트에서 취소된 행(row["_cancelled"])의 자동예약을 취소 처리(2026-12-08)."""
     done = 0
+    flag, label = ("_cancelled", "이고 취소") if cancel else ("_shipped", "이고 출고완료")
     for row in rows:
-        if not row.get("_shipped"):
+        if not row.get(flag):
             continue
         key = moving_row_key(row)
         try:
@@ -630,11 +636,11 @@ def complete_shipped_moving_reservations(rows: list[dict]) -> int:
                         )
                         ids += [r["id"] for r in cur.fetchall()]
                 for rec_id in ids:
-                    if complete_reservation(conn, rec_id):
+                    if (cancel_reservation if cancel else complete_reservation)(conn, rec_id):
                         done += 1
-                        log.info(f"  [이고 출고완료] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 완료 처리")
+                        log.info(f"  [{label}] {row.get('BL')} {row.get('출고창고')} {row.get('재고')}박스 — 자동예약 {'취소' if cancel else '완료'} 처리")
         except Exception as e:
-            log.warning(f"  [이고 출고완료] 실패: {row.get('BL')} — {e}")
+            log.warning(f"  [{label}] 실패: {row.get('BL')} — {e}")
     return done
 
 
@@ -719,7 +725,8 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
             cur.execute("SELECT COALESCE(MAX(정렬순서), -1) + 1 AS next FROM sales")
             order = cur.fetchone()["next"]
             for row in rows:
-                party = re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
+                dest = str(row.get("이동창고") or "").replace(" ", "")
+                party = dest if dest in _DEST_AS_CLIENT else re.sub(r"^전량\s*", "", str(row.get("매출처") or "").strip())
                 sid = hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest()
                 cur.execute(
                     "INSERT IGNORE INTO sales (id, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서) "

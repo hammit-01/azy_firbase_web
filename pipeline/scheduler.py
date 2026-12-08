@@ -536,6 +536,13 @@ def run_pipeline():
                         log.info(f"이고 출고완료 {done}건 예약 완료 처리")
                 except Exception as e:
                     log.warning(f"이고 출고완료 처리 실패: {e}")
+                # 3-2b. 시트에서 취소된 이고 행(오늘+내일)의 로봇2 자동예약 취소(2026-12-08).
+                try:
+                    undone = complete_shipped_moving_reservations(moving_all + moving_next_all, cancel=True)
+                    if undone:
+                        log.info(f"이고 취소 {undone}건 자동예약 취소 처리")
+                except Exception as e:
+                    log.warning(f"이고 취소 처리 실패: {e}")
                 # 3-3. 이고 행 중 재고장과 매칭되는 건 로봇2 앞으로 자동 예약(2026-12-07).
                 # 입고 완료·출고 내려간 행은 제외(remaining만), 내일 탭은 출고일=내일로 미리 예약.
                 try:
