@@ -2296,8 +2296,6 @@ function orderSheetRowHtml(r) {
             ${editableCell("BL", r.BL)}
             ${editableCell("창고", r.창고)}
             ${editableCell("비고", r.비고)}
-            ${checkbox("전표")}
-            ${checkbox("배송취소")}
             ${editableCell("메모", r.메모)}
             <td><button type="button" class="order-sheet-delete-btn" data-id="${r.id}" title="행 삭제">✕</button></td>
         </tr>
@@ -2379,15 +2377,13 @@ export async function renderOrderSheetTab() {
                 <col style="width:12%"> <!--BL-->
                 <col style="width:6%">  <!--창고-->
                 <col style="width:6%">  <!--비고-->
-                <col style="width:3%">  <!--전표-->
-                <col style="width:3%">  <!--취소-->
                 <col style="width:6%">  <!--메모-->
                 <col style="width:4%">  <!--삭제-->
             </colgroup>
             <thead>
                 <tr>
                     <th></th><th>순서</th><th>거래처</th><th>품목</th><th>브랜드</th><th>등급</th><th>EST</th>
-                    <th>박스</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>전표</th><th>취소</th><th>메모</th><th></th>
+                    <th>박스</th><th>BL/매입처</th><th>창고</th><th>구분</th><th>메모</th><th></th>
                 </tr>
             </thead>
             <tbody class="order-sheet-tbody">${rowsHtml}</tbody>
