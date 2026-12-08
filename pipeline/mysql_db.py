@@ -631,7 +631,7 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
                         cur.execute(
                             f"SELECT h.id FROM {hr} h JOIN {inv} i ON h.pk IN (i.pk, i.id) "
                             f"WHERE h.홀딩=%s AND h.status='ACTIVE' AND h.출고일=%s AND h.수량=%s "
-                            f"AND i.BL=%s AND i.창고=%s LIMIT 1",
+                            f"AND i.BL=%s AND i.창고 LIKE CONCAT(%s, '%%') LIMIT 1",
                             (AUTO_MOVING_MANAGER, row.get("_tab_date", ""), int(row.get("재고") or 0),
                              row["BL"], row.get("출고창고", "")),
                         )
@@ -656,6 +656,19 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
     return done
 
 
+def _match_moving_inventory(cur, table: str, row: dict, cols: str = "pk, id") -> list[dict]:
+    """이고 행 → 재고 행(BL+창고+EST+등급). 시트 출고창고가 줄임말이면(효성 → 효성냉장, 2026-12-08 테스트에서
+    발견) 그 이름으로 시작하는 창고로 한 번 더 찾는다. ponytail: 접두어 매칭 — 줄임말이 접두어가 아니면 별칭표 필요."""
+    args = (row.get("BL", "").strip(), row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", ""))
+    q = f"SELECT {cols} FROM {table} WHERE BL=%s AND 창고 {{}} AND ESTNO=%s AND 등급=%s AND 수집일 != ''"
+    cur.execute(q.format("= %s"), args)
+    found = cur.fetchall()
+    if not found and args[1]:
+        cur.execute(q.format("LIKE CONCAT(%s, '%%')"), args)
+        found = cur.fetchall()
+    return found
+
+
 def _client_key(text) -> str:
     """거래처 비교용 — "전량"·단가(원)·kg·공백을 뺀다. 예약 메모 "금쪽삼겹(고대) 11000원" ↔ 시트 "전량 금쪽삼겹(고대)"."""
     t = re.sub(r"^전량\s*", "", str(text or "").strip())
@@ -674,9 +687,7 @@ def _find_existing_reservation(cur, row: dict):
     if not bl or qty <= 0 or not party:
         return None
     inv = _table_for_warehouse(row.get("출고창고", ""))
-    cur.execute(f"SELECT pk, id FROM {inv} WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
-                (bl, row.get("출고창고", ""), row.get("ESTNO", ""), row.get("등급", "")))
-    m = cur.fetchall()
+    m = _match_moving_inventory(cur, inv, row)
     if len(m) != 1:
         return None
     pk = m[0]["pk"] or m[0]["id"]
@@ -770,13 +781,10 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
                     if t:
                         continue  # 이미 걸었던 행
                     table = _table_for_warehouse(row["출고창고"])
-                    cur.execute(
-                        f"SELECT 상품명, 브랜드, 등급, ESTNO, BL, 창고, COALESCE(상태,'') AS 상태, "
-                        f"COALESCE(유통기한,'') AS 유통기한, COALESCE(평중,0) AS 평중 FROM {table} "
-                        f"WHERE BL=%s AND 창고=%s AND ESTNO=%s AND 등급=%s AND 수집일 != ''",
-                        (bl, row["출고창고"], row.get("ESTNO", ""), row.get("등급", "")),
-                    )
-                    inv = cur.fetchall()
+                    inv = _match_moving_inventory(
+                        cur, table, row,
+                        "상품명, 브랜드, 등급, ESTNO, BL, 창고, COALESCE(상태,'') AS 상태, "
+                        "COALESCE(유통기한,'') AS 유통기한, COALESCE(평중,0) AS 평중")
                     if len(inv) != 1:
                         log.info(f"  [이고 자동예약] 매칭 {len(inv)}건 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
                         continue
