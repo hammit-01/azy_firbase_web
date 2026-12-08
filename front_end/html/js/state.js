@@ -40,7 +40,7 @@ export const state = {
     changesBrandFilter: "", // 업데이트 탭 — 브랜드 필터
     orderSheetSearch: "", // 발주장 탭 — 통합 검색어(2026-08-26)
     orderSheetWarehouseFilter: "", // 발주장 탭 — 창고 필터
-    orderSheetBrandFilter: "", // 발주장 탭 — 브랜드 필터
+    orderSheetClientFilter: "", // 발주장 탭 — 거래처 필터(2026-12-08, 브랜드 필터에서 교체)
     orderSheetDriverFilter: "", // 발주장 탭 — 배송(기사) 필터(2026-09-08, 담당자 필터에서 교체)
     orderSheetSelectedRows: new Set(), // 발주장 탭 — 손잡이 클릭으로 다중 선택한 행(일괄 삭제용, 2026-09-09)
 };

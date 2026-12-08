@@ -1496,9 +1496,10 @@ function sortArrow(sortColumns, key) {
 // 창고/브랜드/검색 컨트롤만 반환 — 호출부에서 직접 감싼다. showManagerFilter는
 // 타창고매출현황 전용(2026-08-25) — 예약현황은 이미 자체 담당자 그룹핑
 // 드롭다운이 있어서 안 켬.
-function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false }) {
+// brandField: 두 번째 필터가 볼 칸(발주장은 "거래처", 2026-12-08). id는 그대로 *-brand-filter.
+function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false, brandField = "브랜드" }) {
     const warehouses = [...new Set(rows.map(r => r.창고).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
-    const brands = [...new Set(rows.map(r => r.브랜드).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+    const brands = [...new Set(rows.map(r => r[brandField]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const managers = showManagerFilter
         ? [...new Set(rows.map(r => r.담당자).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"))
         : [];
@@ -1513,7 +1514,7 @@ function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, bran
             ${warehouses.map(w => `<option value="${w}" ${w === warehouse ? "selected" : ""}>${WH_DISPLAY_NAME[w] ?? w}</option>`).join("")}
         </select>
         <select id="${idPrefix}-brand-filter" class="reservations-filter-select">
-            <option value="">브랜드 전체</option>
+            <option value="">${brandField} 전체</option>
             ${brands.map(b => `<option value="${b}" ${b === brand ? "selected" : ""}>${b}</option>`).join("")}
         </select>
         <input type="text" id="${idPrefix}-search" class="search-input" placeholder="검색(담당자/상품명/브랜드/등급/ESTNO/BL/창고/거래처/비고)" value="${attrEscape(search || "")}">
@@ -2338,7 +2339,7 @@ export async function renderOrderSheetTab() {
     // 적용 전 rows 기준.
     const filterControlsHtml = reservationFilterControlsHtml({
         idPrefix: "order-sheet", rows,
-        search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetBrandFilter,
+        search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetClientFilter, brandField: "거래처",
     });
     const drivers = [...new Set(rows.map(r => r.배송).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const driverFilterHtml = `
@@ -2347,7 +2348,8 @@ export async function renderOrderSheetTab() {
             ${drivers.map(d => `<option value="${d}" ${d === state.orderSheetDriverFilter ? "selected" : ""}>${d}</option>`).join("")}
         </select>
     `;
-    rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, state.orderSheetBrandFilter, "");
+    rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, "", "");
+    if (state.orderSheetClientFilter) rows = rows.filter(r => r.거래처 === state.orderSheetClientFilter);
     if (state.orderSheetDriverFilter) rows = rows.filter(r => r.배송 === state.orderSheetDriverFilter);
     rows = sortOrderSheetRows(rows);
     const searchHadFocus = document.activeElement?.id === "order-sheet-search";

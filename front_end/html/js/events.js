@@ -933,7 +933,7 @@ export function bindEvents() {
             renderOrderSheetTab();
         }
         if (e.target.id === "order-sheet-brand-filter") {
-            state.orderSheetBrandFilter = e.target.value;
+            state.orderSheetClientFilter = e.target.value;  // 발주장은 브랜드 대신 거래처 필터(2026-12-08)
             renderOrderSheetTab();
         }
         if (e.target.id === "order-sheet-driver-filter") {
