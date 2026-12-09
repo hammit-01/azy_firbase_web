@@ -1638,11 +1638,11 @@ async function handleClick(e) {
         if (tr) {
             // 열 순서(2026-09-18, 선택 열을 맨 뒤로 옮기며 재조정):
             // 0=상품명, 1=브랜드, 2=등급, 3=ESTNO, 4=재고, 5=BL, 6=창고.
-            // "중량 포함" 체크 시 10=평균(평중) 칸을 빈 칸 5개 뒤에 붙임 — 엑셀 양식에서
-            // 중량 열이 M열(13번째)이라(2026-12-04 사용자 지정).
+            // "중량 포함" 체크 시 10=평균(평중) 칸을 빈 칸 6개 뒤에 붙임 — 엑셀 양식에서
+            // 중량 열이 N열(14번째)이라(2026-12-04 M열 → 2026-12-09 한 칸 뒤로, 사용자 지정).
             const cells = [0, 1, 2, 3, 4, 5, 6].map(i => (tr.children[i]?.textContent || "").trim());
             if (document.getElementById("copyWeightChk")?.checked) {
-                cells.push("", "", "", "", "", (tr.children[10]?.textContent || "").trim());
+                cells.push("", "", "", "", "", "", (tr.children[10]?.textContent || "").trim());
             }
             try {
                 await navigator.clipboard.writeText(cells.join("\t"));
