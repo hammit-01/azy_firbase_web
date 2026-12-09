@@ -561,6 +561,11 @@ def run_pipeline():
             else:
                 # 3-2. 출고 내려간 당일 이고 행의 로봇2 자동예약 완료 처리(2026-12-07).
                 try:
+                    from pipeline.mysql_db import return_auto_reservations_from_outbound
+                    return_auto_reservations_from_outbound()  # 출고로 잘못 넘어간 자동예약 먼저 되돌림(2026-12-09)
+                except Exception as e:
+                    log.warning(f"자동예약 되돌림 실패: {e}")
+                try:
                     from pipeline.mysql_db import complete_shipped_moving_reservations
                     done = complete_shipped_moving_reservations(shipped_rows)
                     if done:

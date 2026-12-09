@@ -1495,6 +1495,25 @@ def _today_iso() -> str:
 _SALES_HIDDEN_MANAGERS = "('제갈준','박성찬','로봇','로봇2','일반배차','새벽배차','오후배차')"  # 2026-12-09 배차 계정
 
 
+def return_auto_reservations_from_outbound() -> int:
+    """출고(outbound)로 넘어간 이고 자동예약(uid=moving:…)을 예약으로 되돌린다(2026-12-09).
+    API가 옛 담당자 목록으로 돌던 사이 오후배차 자동예약 38건이 넘어가 출고증 처리·수량 확인에서 안 보이던 사고."""
+    cols = ", ".join(f"`{c}`" for c in _RESERVATION_COLS)
+    ph = ", ".join(["%s"] * len(_RESERVATION_COLS))
+    n = 0
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM outbound WHERE status='ACTIVE' AND uid LIKE 'moving:%%' FOR UPDATE")
+        for row in cur.fetchall():
+            cur.execute("SELECT 1 FROM inventory WHERE pk=%s OR id=%s LIMIT 1", (row["pk"], row["pk"]))  # outbound 창고 칸은 비어 있음
+            hr = "holding_records" if cur.fetchone() else "azy_holding_records"
+            cur.execute(f"INSERT INTO {hr} ({cols}) VALUES ({ph})", [row.get(c) for c in _RESERVATION_COLS])
+            cur.execute("DELETE FROM outbound WHERE id=%s", (row["id"],))
+            n += 1
+    if n:
+        log.info(f"  [이고] 출고로 넘어간 자동예약 {n}건 예약으로 되돌림")
+    return n
+
+
 def migrate_due_reservations_to_outbound(conn) -> int:
     """ACTIVE 예약 중 출고일이 오늘인 것을 outbound로 옮긴다(원본 삭제).
     sales.html이 목록을 불러올 때마다 먼저 호출해서 그 시점 기준 최신 상태로
