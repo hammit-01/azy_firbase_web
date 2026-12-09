@@ -710,8 +710,11 @@ def _client_key(text) -> str:
 
 def _resv_party_key(row: dict) -> str:
     """기존 예약을 찾을 거래처(2026-12-09 사용자 규칙) — 시트 "예약 거래처"가 있으면 그것(매출처가 비었거나
-    A로 잡은 예약을 B 거래처가 일부 쓰는 경우), 없으면 매출처."""
-    return _client_key(row.get("예약거래처") or row.get("매출처"))
+    A로 잡은 예약을 B 거래처가 일부 쓰는 경우), 없으면 매출처. 둘 다 비었고 이동창고가 배민·미트박스·싱싱배송이면
+    그 이름(예약 메모 "배민" 등, 2026-12-09)."""
+    dest = str(row.get("이동창고") or "").replace(" ", "")
+    return _client_key(row.get("예약거래처") or row.get("매출처")
+                       or (dest if dest in ("배민", "미트박스", "싱싱배송") else ""))
 
 
 def _same_client(memo, party_key: str) -> bool:
