@@ -251,7 +251,8 @@ var B_UNIFIED_HEADERS = [
     '매출처',
     '출고증',
     '취소',    // (2026-12-08) 취소 행도 넘김 — 사이트가 재고장·예약에선 빼고 발주장에만 취소 표시
-    '배차자'   // (2026-12-08) 새벽/1616도 넘김 — 사이트가 곤지암→마장을 새벽마장/오후마장으로 구분
+    '배차자',  // (2026-12-08) 새벽/1616도 넘김 — 사이트가 곤지암→마장을 새벽마장/오후마장으로 구분
+    '예약거래처' // (2026-12-09) 예약을 잡은 거래처 — 매출처와 다르거나 매출처가 비었을 때 사이트가 이 이름으로 예약을 찾음
 ];
 
 // (2026-12-07) 이고분 선별 기준 — 이고 체크 대신 배차자/키워드로 거름
@@ -278,7 +279,8 @@ var B_SOURCES = [
             done: '처리',
             dispatcher: '배차자',
             party: '매출처',
-            slip: '출고증'
+            slip: '출고증',
+            resv_party: '예약 거래처'
         }
     }
 ];
@@ -312,7 +314,8 @@ function B_buildColumnIndex(source, headerRow) {
         done: col('done'),
         dispatcher: col('dispatcher'),
         party: col('party'),
-        slip: col('slip')
+        slip: col('slip'),
+        resv_party: col('resv_party')
     };
 }
 
@@ -377,7 +380,8 @@ function B_extractTodayRows(source, date) {
             c.party >= 0 ? row[c.party] : '',
             c.slip >= 0 ? row[c.slip] : '',
             c.cancel >= 0 && isTrue(row[c.cancel]) ? true : '',
-            normalize(row[c.dispatcher])
+            normalize(row[c.dispatcher]),
+            c.resv_party >= 0 ? row[c.resv_party] : ''
         ]);
     }
 

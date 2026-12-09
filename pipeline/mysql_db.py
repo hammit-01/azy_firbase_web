@@ -708,6 +708,12 @@ def _client_key(text) -> str:
     return re.sub(r"\s+", "", t)
 
 
+def _resv_party_key(row: dict) -> str:
+    """기존 예약을 찾을 거래처(2026-12-09 사용자 규칙) — 시트 "예약 거래처"가 있으면 그것(매출처가 비었거나
+    A로 잡은 예약을 B 거래처가 일부 쓰는 경우), 없으면 매출처."""
+    return _client_key(row.get("예약거래처") or row.get("매출처"))
+
+
 def _same_client(memo, party_key: str) -> bool:
     """같은 재고 안에서 거래처 비교 — 한쪽이 다른 쪽을 포함하면 같은 거래처("설반" ↔ "설반에프", 2026-12-09)."""
     k = _client_key(memo)
@@ -721,7 +727,7 @@ def _find_existing_reservation(cur, row: dict):
     반환: dict(id, 홀딩, 메모, 수량, table) 또는 None."""
     bl = str(row.get("BL") or "").strip()
     qty = int(row.get("재고") or 0)
-    party = _client_key(row.get("매출처"))
+    party = _resv_party_key(row)
     if not bl or qty <= 0 or not party:
         return None
     inv = _table_for_warehouse(row.get("출고창고", ""))
@@ -939,7 +945,7 @@ def _qty_check_needed(cur, row: dict) -> bool:
     if cur.fetchone() or _find_existing_reservation(cur, row):
         return False
     pk = m[0]["pk"] or m[0]["id"]
-    party = _client_key(row.get("매출처"))
+    party = _resv_party_key(row)
     if party:
         cur.execute(f"SELECT 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND 홀딩 NOT IN {_AUTO_MANAGERS_SQL} AND 수량 < %s",
                     (pk, qty))
