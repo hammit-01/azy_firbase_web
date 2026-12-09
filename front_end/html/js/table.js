@@ -1497,8 +1497,8 @@ function sortArrow(sortColumns, key) {
 // 타창고매출현황 전용(2026-08-25) — 예약현황은 이미 자체 담당자 그룹핑
 // 드롭다운이 있어서 안 켬.
 // brandField: 두 번째 필터가 볼 칸(발주장은 "거래처", 2026-12-08). id는 그대로 *-brand-filter.
-function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false, brandField = "브랜드", brandLabel = brandField }) {
-    const warehouses = [...new Set(rows.map(r => r.창고).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, brand, manager, showManagerFilter = false, brandField = "브랜드", brandLabel = brandField, whField = "창고" }) {
+    const warehouses = [...new Set(rows.map(r => r[whField]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const brands = [...new Set(rows.map(r => r[brandField]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
     const managers = showManagerFilter
         ? [...new Set(rows.map(r => r.담당자).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"))
@@ -1510,7 +1510,7 @@ function reservationFilterControlsHtml({ idPrefix, rows, search, warehouse, bran
             ${managers.map(m => `<option value="${m}" ${m === manager ? "selected" : ""}>${m}</option>`).join("")}
         </select>` : ""}
         <select id="${idPrefix}-warehouse-filter" class="reservations-filter-select">
-            <option value="">창고 전체</option>
+            <option value="">${whField} 전체</option>
             ${warehouses.map(w => `<option value="${w}" ${w === warehouse ? "selected" : ""}>${WH_DISPLAY_NAME[w] ?? w}</option>`).join("")}
         </select>
         <select id="${idPrefix}-brand-filter" class="reservations-filter-select">
@@ -2339,6 +2339,7 @@ export async function renderOrderSheetTab() {
     const filterControlsHtml = reservationFilterControlsHtml({
         idPrefix: "order-sheet", rows,
         search: state.orderSheetSearch, warehouse: state.orderSheetWarehouseFilter, brand: state.orderSheetNoteFilter, brandField: "비고", brandLabel: "구분",
+        whField: "배차자",  // 발주장은 창고 자리가 배차자 필터(2026-12-09) — 일반배차·새벽배차·오후배차
     });
     // 배송 필터는 배송 열과 함께 제거(2026-12-08)
     const clients = [...new Set(rows.map(r => r.거래처).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
@@ -2348,7 +2349,8 @@ export async function renderOrderSheetTab() {
             ${clients.map(n => `<option value="${attrEscape(n)}" ${n === state.orderSheetClientFilter ? "selected" : ""}>${n}</option>`).join("")}
         </select>
     `;
-    rows = filterReservationRowsByState(rows, state.orderSheetSearch, state.orderSheetWarehouseFilter, "", "");
+    rows = filterReservationRowsByState(rows, state.orderSheetSearch, "", "", "");
+    if (state.orderSheetWarehouseFilter) rows = rows.filter(r => r.배차자 === state.orderSheetWarehouseFilter);
     if (state.orderSheetClientFilter) rows = rows.filter(r => r.거래처 === state.orderSheetClientFilter);
     if (state.orderSheetNoteFilter) rows = rows.filter(r => r.비고 === state.orderSheetNoteFilter);
     rows = sortOrderSheetRows(rows);

@@ -574,7 +574,15 @@ def apply_moving_deductions(conn, moving_rows: list[dict], deduct_targets=("inve
     return remaining
 
 
-AUTO_MOVING_MANAGER = "로봇2"  # 2026-12-07 김혜미 → 로봇2
+# 이고 자동예약 담당자: 2026-12-07 김혜미 → 로봇2 → 2026-12-09 배차자별 계정(일반배차·새벽배차·오후배차)
+# 자동예약 담당자 전체(옛 로봇2 예약도 계속 자동 건으로 취급) — SQL IN 절용
+_AUTO_MANAGERS_SQL = "('일반배차','새벽배차','오후배차','로봇2')"
+
+
+def auto_moving_manager(row: dict) -> str:
+    """배차자별 자동예약 담당자(2026-12-09): 1616 → 오후배차, 새벽 → 새벽배차, 그 외 → 일반배차."""
+    d = str(row.get("배차자") or "")
+    return "오후배차" if d == "1616" else "새벽배차" if d == "새벽" else "일반배차"
 
 
 def moving_row_key(row: dict) -> str:
@@ -640,9 +648,9 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
                         hr = "holding_records" if inv == "inventory" else "azy_holding_records"
                         cur.execute(
                             f"SELECT h.id FROM {hr} h JOIN {inv} i ON h.pk IN (i.pk, i.id) "
-                            f"WHERE h.홀딩=%s AND h.status='ACTIVE' AND h.출고일=%s AND h.수량=%s "
+                            f"WHERE h.홀딩 IN {_AUTO_MANAGERS_SQL} AND h.status='ACTIVE' AND h.출고일=%s AND h.수량=%s "
                             f"AND i.BL=%s AND i.창고 LIKE CONCAT(%s, '%%') LIMIT 1",
-                            (AUTO_MOVING_MANAGER, row.get("_tab_date", ""), int(row.get("재고") or 0),
+                            (row.get("_tab_date", ""), int(row.get("재고") or 0),
                              row["BL"], row.get("출고창고", "")),
                         )
                         ids += [r["id"] for r in cur.fetchall()]
@@ -725,8 +733,8 @@ def _find_existing_reservation(cur, row: dict):
     found = []
     for t in (hr, "outbound"):
         cur.execute(f"SELECT id, 홀딩, 메모, 수량, 출고일 FROM {t} WHERE pk=%s AND status='ACTIVE' "
-                    f"AND GREATEST(수량, COALESCE(원수량,0)) >= %s AND 홀딩 != %s",
-                    (pk, qty, AUTO_MOVING_MANAGER))
+                    f"AND GREATEST(수량, COALESCE(원수량,0)) >= %s AND 홀딩 NOT IN {_AUTO_MANAGERS_SQL}",
+                    (pk, qty))
         found += [dict(r, table=t) for r in cur.fetchall() if _same_client(r["메모"], party)]
     if not found:
         return None
@@ -783,7 +791,7 @@ def _cancel_existing_for_shipped(conn, row: dict, key: str) -> int:
 
 
 def auto_reserve_moving_rows(rows: list[dict]) -> int:
-    """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 AUTO_MOVING_MANAGER(로봇2) 앞으로 자동 예약
+    """창고 취합 이고 행(오늘+내일 탭) 중 재고장과 매칭되는 건을 배차자별 담당자(auto_moving_manager) 앞으로 자동 예약
     (2026-12-07 사용자 요청). 거래처=시트 매출처, 출고일=탭 날짜.
 
     - 매칭: BL+출고창고+ESTNO+등급이 같은 재고 행이 정확히 1건일 때만. 애매하면 건너뜀.
@@ -824,7 +832,7 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
                         log.info(f"  [이고 자동예약] 기존 예약({existing['홀딩']}) 있음 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
                         continue
                 product = dict(inv[0], 수량=qty, 거래처=moving_client_label(row),
-                               담당자=AUTO_MOVING_MANAGER, 출고일=row.get("_tab_date", ""))
+                               담당자=auto_moving_manager(row), 출고일=row.get("_tab_date", ""))
                 rec = create_reservation(conn, product)
                 with conn.cursor() as cur:
                     cur.execute(f"UPDATE {rec['table']} SET uid=%s WHERE id=%s", (key, rec["id"]))
@@ -853,8 +861,8 @@ def restore_unshipped_existing(rows: list[dict]) -> int:
             with get_conn() as conn:
                 for hr in ("holding_records", "azy_holding_records"):
                     with conn.cursor() as cur:
-                        cur.execute(f"SELECT * FROM {hr} WHERE uid=%s AND status='CANCEL' AND 홀딩 != %s",
-                                    (key, AUTO_MOVING_MANAGER))
+                        cur.execute(f"SELECT * FROM {hr} WHERE uid=%s AND status='CANCEL' "
+                                    f"AND 홀딩 NOT IN {_AUTO_MANAGERS_SQL}", (key,))
                         recs = cur.fetchall()
                     for rec in recs:
                         with conn.cursor() as cur:
@@ -903,8 +911,8 @@ def cleanup_stale_moving_rows(rows: list[dict]) -> int:
                 continue
             with conn.cursor() as cur:
                 for t in ("holding_records", "azy_holding_records"):
-                    cur.execute(f"SELECT id, uid, 수량, 메모 FROM {t} WHERE 홀딩=%s AND status='ACTIVE' "
-                                f"AND 출고일=%s AND uid LIKE 'moving:%%'", (AUTO_MOVING_MANAGER, date))
+                    cur.execute(f"SELECT id, uid, 수량, 메모 FROM {t} WHERE 홀딩 IN {_AUTO_MANAGERS_SQL} "
+                                f"AND status='ACTIVE' AND 출고일=%s AND uid LIKE 'moving:%%'", (date,))
                     for r in cur.fetchall():
                         if r["uid"] in ks:
                             continue
@@ -933,8 +941,8 @@ def _qty_check_needed(cur, row: dict) -> bool:
     pk = m[0]["pk"] or m[0]["id"]
     party = _client_key(row.get("매출처"))
     if party:
-        cur.execute(f"SELECT 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND 홀딩 != %s AND 수량 < %s",
-                    (pk, AUTO_MOVING_MANAGER, qty))
+        cur.execute(f"SELECT 메모 FROM {hr} WHERE pk=%s AND status='ACTIVE' AND 홀딩 NOT IN {_AUTO_MANAGERS_SQL} AND 수량 < %s",
+                    (pk, qty))
         if any(_same_client(r["메모"], party) for r in cur.fetchall()):
             return True
     held = ("SELECT COALESCE(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND "
@@ -989,12 +997,15 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                 # 날짜·품목·BL·수량·창고·이동창고가 같은 행이 이미 있으면 새로 안 넣고 거래처만 시트 값으로 맞춘다.
                 # ponytail: 같은 품목·수량을 매출처만 달리해 두 건 보내면 한 줄로 합쳐짐. 생기면 매출처까지 비교.
                 cur.execute(
-                    "SELECT id, 거래처, 순서 FROM sales WHERE 출고일=%s AND 상품명=%s AND BL=%s AND 수량=%s AND 창고=%s AND 비고=%s AND 자동=1 "
+                    "SELECT id, 거래처, 순서, 배차자 FROM sales WHERE 출고일=%s AND 상품명=%s AND BL=%s AND 수량=%s AND 창고=%s AND 비고=%s AND 자동=1 "
                     "ORDER BY id=%s DESC, 정렬순서 LIMIT 1",
                     (row.get("_tab_date", ""), row.get("상품명", ""), row.get("BL", ""), qty, row.get("출고창고", ""), note, sid),
                 )
                 found = cur.fetchone()
+                disp = auto_moving_manager(row)  # 발주장 배차자 필터(2026-12-09)
                 if found:
+                    if found["배차자"] != disp:
+                        cur.execute("UPDATE sales SET 배차자=%s WHERE id=%s", (disp, found["id"]))
                     if found["id"] != sid:  # id를 지금 시트 키로 옮겨 둔다 — 다음 사이클에 다시 안 들어오게
                         cur.execute("UPDATE sales SET id=%s WHERE id=%s", (sid, found["id"]))
                     if party and found["거래처"] != client:
@@ -1003,10 +1014,10 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                         cur.execute("UPDATE sales SET 순서=%s WHERE id=%s", (slip, sid))
                 else:
                     cur.execute(
-                        "INSERT IGNORE INTO sales (id, 순서, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서, 자동) "
-                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1)",
+                        "INSERT IGNORE INTO sales (id, 순서, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서, 자동, 배차자) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s)",
                         (sid, slip, client, row.get("상품명", ""), row.get("브랜드", ""), row.get("등급", ""), row.get("ESTNO", ""),
-                         qty, row.get("BL", ""), row.get("출고창고", ""), note, row.get("_tab_date", ""), order),
+                         qty, row.get("BL", ""), row.get("출고창고", ""), note, row.get("_tab_date", ""), order, disp),
                     )
                     if cur.rowcount:
                         added += 1
@@ -1481,7 +1492,7 @@ def _today_iso() -> str:
 
 # 타창고매출현황에 안 나오는 담당자(출고일이 와도 outbound로 안 넘기고, 목록에서도 제외).
 # 2026-11-24 "로봇", 2026-12-07 "로봇2"(이고 자동예약) 추가.
-_SALES_HIDDEN_MANAGERS = "('제갈준','박성찬','로봇','로봇2')"
+_SALES_HIDDEN_MANAGERS = "('제갈준','박성찬','로봇','로봇2','일반배차','새벽배차','오후배차')"  # 2026-12-09 배차 계정
 
 
 def migrate_due_reservations_to_outbound(conn) -> int:
