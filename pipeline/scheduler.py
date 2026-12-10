@@ -90,49 +90,32 @@ ACE_WAREHOUSES = {"에이스기흥", "에이스처인", "에이스용인"}
 # 코드였는데, 이름 불일치 케이스에서 같은 증상을 새로 만들어냄).
 SITE_TO_WAREHOUSE_NAME = {"프라자로지스": "프라자", "시에이치물류": "CH"}
 
-# 출고증이 오자마자 이고 예약을 풀면 창고 재고 감소가 크롤링에 늦게 보여 그 사이 가용재고가 부풀어
-# 다른 사람이 또 잡는다(2026-12-09 에이스 150 중 50, 2026-12-10 곤대재 COSU…7270 180박스 → 선우프레시 36 초과).
-# 출고증을 처음 본 순간의 재고를 기억하고, 크롤링 재고가 거기서 이고 수량만큼 줄어든 뒤에 출고 처리한다.
-# 새벽배차는 제외(01:00 규칙, moving_reader). 18:50이 지나면 안 줄었어도 처리(하루 넘겨 남지 않게).
-# ponytail: 같은 재고에서 다른 출고가 동시에 빠지면 조금 일찍 풀릴 수 있다 — 재고 감소분을 행별로 나눠야 하면 그때.
-_SLIP_SEEN_PATH = Path("pipeline/logs/slip_seen.json")
+# 에이스는 1시간마다만 크롤링 — 출고증이 오자마자 예약을 풀면 실제 재고 감소가 다음 크롤링에야 보여서
+# 그 사이 가용재고가 부풀어 보인다(2026-12-09 사용자 지적: 150 중 50 예약 → 출고증 → 가용 150).
+# 출고증을 처음 본 뒤 에이스 크롤링이 한 번 더 시작돼 끝날 때까지 출고 처리를 미룬다. 새벽배차는 제외.
+# ponytail: 메모리에만 기억 — 재시작하면 그때부터 다시 한 번 크롤링을 기다린다(최대 1시간 더 늦어질 뿐).
+_ace_slip_seen: dict[str, float] = {}
+_last_ace_crawl_start = 0.0
 
 
-def _defer_unshipped_stock(rows: list[dict]) -> None:
-    import json
-    from pipeline.mysql_db import moving_row_key, get_conn, _table_for_warehouse, _match_moving_inventory
-    now = datetime.now(ZoneInfo("Asia/Seoul"))
-    today = now.strftime("%Y-%m-%d")
-    if now.strftime("%H:%M") >= "18:50":
-        return
-    cands = [r for r in rows if r.get("_shipped") and r.get("배차자") != "새벽"]
+def _defer_ace_shipped(rows: list[dict]) -> None:
+    from pipeline.mysql_db import moving_row_key, get_conn
+    now = time.time()
+    cands = [r for r in rows if r.get("_shipped") and r.get("배차자") != "새벽"
+             and str(r.get("출고창고", "")).startswith("에이스")]
     if not cands:
         return
-    try:
-        seen = {k: v for k, v in json.loads(_SLIP_SEEN_PATH.read_text(encoding="utf-8")).items() if v.get("date") == today}
-    except (OSError, ValueError):
-        seen = {}
     with get_conn() as conn, conn.cursor() as cur:
         for r in cands:
             key = moving_row_key(r)
-            # 이미 출고 처리된 행(취소 기록 uid=s+키 또는 키)은 그대로 둔다
-            cur.execute("SELECT 1 FROM holding_records WHERE uid IN (%s,%s) AND status='CANCEL' UNION ALL "
-                        "SELECT 1 FROM azy_holding_records WHERE uid IN (%s,%s) AND status='CANCEL' LIMIT 1",
-                        ("s" + key, key, "s" + key, key))
+            # 이미 출고 처리된 행(취소 기록 uid=s+키 또는 키)은 그대로 둔다 — 재시작 직후 되돌려지지 않게
+            cur.execute("SELECT 1 FROM azy_holding_records WHERE uid IN (%s,%s) AND status='CANCEL' LIMIT 1",
+                        ("s" + key, key))
             if cur.fetchone():
-                seen.pop(key, None)
                 continue
-            m = _match_moving_inventory(cur, _table_for_warehouse(r.get("출고창고", "")), r, "pk, id, 재고")
-            if len(m) != 1:
-                continue  # 재고를 특정 못 하면 기존처럼 바로 처리
-            stock = int(m[0]["재고"] or 0)
-            base = seen.setdefault(key, {"date": today, "stock": stock})["stock"]
-            if stock > base - int(r.get("재고") or 0):
+            seen = _ace_slip_seen.setdefault(key, now)
+            if _last_ace_crawl_start <= seen:
                 r["_shipped"] = False
-    try:
-        _SLIP_SEEN_PATH.write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")
-    except OSError as e:
-        log.warning(f"출고증 기준재고 저장 실패: {e}")
 
 # ── 컴포넌트 싱글턴 ─────────────────────────────────────
 snapshot = Snapshot(Path("pipeline/snapshot.pkl"))
@@ -541,7 +524,7 @@ def run_pipeline():
                 from pipeline.mysql_db import get_conn as _get_conn, sync_moving_inventory, apply_moving_deductions
                 # 시트 취소 행은 발주장 취소 표시용으로만 따로 둔다(2026-12-08).
                 moving_all = load_moving_rows()
-                _defer_unshipped_stock(moving_all)
+                _defer_ace_shipped(moving_all)
                 moving_rows = [r for r in moving_all if not r.get("_cancelled") and not r.get("_processed")]
                 # 익일 미리보기(2026-08-24) — 내일 탭 이고 행도 같이 보여주되, 절대
                 # apply_moving_deductions에는 안 넘긴다(재고 차감 없이 화면 표시만).
@@ -724,6 +707,7 @@ def run_ace_pipeline():
     ace_log.info("─" * 50)
     ace_log.info("에이스 파이프라인 시작")
 
+    global _last_ace_crawl_start
     crawl_start = time.time()
     try:
         with _hang_watchdog("run_ace_pipeline"):
@@ -761,6 +745,7 @@ def run_ace_pipeline():
             # (2026-08-03, 에이스용인 5일 전 재고가 안 지워지고 남아있던 사고 발견) —
             # 에이스 3개 창고는 항상 고정 scope로 명시.
             _upload_azy(ace_df, warehouse_scope=list(ACE_WAREHOUSES))
+            _last_ace_crawl_start = crawl_start  # 이 시각 전에 본 에이스 출고증은 이제 처리(_defer_ace_shipped)
 
             # 이고 차감 재적용 — 방금 크롤 원본으로 에이스 창고 재고가 덮였으므로
             # moving_inventory에 남아있는(미입고) 행 기준으로 에이스 창고만 다시 뺀다.
