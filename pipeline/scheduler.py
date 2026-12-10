@@ -781,7 +781,7 @@ def run_ace_pipeline():
 
 
 def run_zero_inventory_purge():
-    """평일 20:00 — 재고·예약·가용 모두 0인 행 정리(2026-11-27)."""
+    """월~토 12:00 — 재고·예약·가용 모두 0인 행 정리(2026-11-27, 시각 2026-12-11 변경)."""
     try:
         from pipeline.mysql_db import get_conn, purge_zero_inventory
         with get_conn() as conn:
@@ -946,21 +946,13 @@ def main():
         id="notify_check",
     )
 
-    # 평일 20:00 — 재고·예약·가용 모두 0인 행 삭제(2026-11-27, 주말 제외)
+    # 월~토 12:00 — 재고·예약·가용 모두 0인 행 삭제(2026-12-11 사용자 요청, 20:00·01:00에서 한 번으로)
     scheduler.add_job(
         run_zero_inventory_purge,
-        CronTrigger(hour="20", minute="0", day_of_week="mon-fri", timezone="Asia/Seoul"),
-        misfire_grace_time=600,
-        id="zero_inventory_purge",
-    )
-
-    # 월~토 01:00 — 0재고 정리(2026-12-10 사용자 요청. 이고 출고 처리는 08:00으로 바뀌어 여기선 안 함)
-    scheduler.add_job(
-        run_zero_inventory_purge,
-        CronTrigger(hour="1", minute="0", day_of_week="mon-sat", timezone="Asia/Seoul"),
+        CronTrigger(hour="12", minute="0", day_of_week="mon-sat", timezone="Asia/Seoul"),
         max_instances=1,
         misfire_grace_time=600,
-        id="dawn_moving",
+        id="zero_inventory_purge",
     )
 
     # 매시간 정각 — 재고장/예약현황/타창고매출현황/단가표 Drive 백업(2026-09-09)
