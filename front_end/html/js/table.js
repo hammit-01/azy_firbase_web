@@ -1022,7 +1022,7 @@ export function renderChangesTab() {
             <thead>
                 <tr>
                     <th>구분</th><th>상품명</th><th>브랜드</th><th>등급</th><th>ESTNO</th>
-                    <th>재고</th><th>BL</th><th>창고</th>
+                    <th>재고</th><th>BL</th><th>창고</th><th>업데이트 시각</th>
                 </tr>
             </thead>
             <tbody>
@@ -1039,10 +1039,11 @@ export function renderChangesTab() {
                             ${qtyCell(r)}
                             ${cell(changedSet, "BL", safeValue(item.BL))}
                             ${cell(changedSet, "창고", whTag(item.창고))}
+                            <td>${_fmtDateTime(item.updated_at)}</td>
                         </tr>
                     `;
                 }).join("") || `
-                    <tr><td colspan="8" style="text-align:center; padding:40px; color:#9ca3af;">조건에 맞는 변경 내역이 없습니다.</td></tr>
+                    <tr><td colspan="9" style="text-align:center; padding:40px; color:#9ca3af;">조건에 맞는 변경 내역이 없습니다.</td></tr>
                 `}
             </tbody>
         </table>

@@ -2408,11 +2408,11 @@ async function handleClick(e) {
         }
 
         if (changesOpen) {
-            const headers = ["구분", "상품명", "브랜드", "등급", "ESTNO", "어제재고", "오늘재고", "BL", "창고"];
+            const headers = ["구분", "상품명", "브랜드", "등급", "ESTNO", "어제재고", "오늘재고", "BL", "창고", "업데이트 시각"];
             const rows = getChangesTabRows().map(item => [
                 item.changed_fields === "__NEW__" ? "신규" : "변경",
                 item.상품명, item.브랜드, item.등급, item.ESTNO,
-                item._prevQty, item.재고, item.BL, whName(item.창고),
+                item._prevQty, item.재고, item.BL, whName(item.창고), String(item.updated_at ?? "").replace("T", " ").slice(0, 16),
             ]);
             await exportTable("업데이트", headers, rows);
             return;
