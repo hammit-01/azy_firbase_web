@@ -954,14 +954,9 @@ def main():
         id="zero_inventory_purge",
     )
 
-    # 월~토 01:00 — 전날 작성된 새벽배차 이고 처리(출고증·처리 체크 반영, moving_reader 01:00 기준)
-    # 후 0재고 정리(2026-12-10 사용자 요청).
-    def run_dawn_moving():
-        run_pipeline()
-        run_zero_inventory_purge()
-
+    # 월~토 01:00 — 0재고 정리(2026-12-10 사용자 요청. 이고 출고 처리는 08:00으로 바뀌어 여기선 안 함)
     scheduler.add_job(
-        run_dawn_moving,
+        run_zero_inventory_purge,
         CronTrigger(hour="1", minute="0", day_of_week="mon-sat", timezone="Asia/Seoul"),
         max_instances=1,
         misfire_grace_time=600,
