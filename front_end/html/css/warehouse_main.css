@@ -3219,3 +3219,14 @@ body.logged-out .table-container::before {
     }
     body:not(.force-desktop-view) #searchInput { width: 100%; }
 }
+
+/* 발주장 행 삭제 ✕ 버튼(2026-12-10) — 기본 회색 버튼 대신 작은 원형, 마우스 올리면 빨강 */
+.order-sheet-delete-btn {
+    width: 24px; height: 24px; padding: 0;
+    border: none; border-radius: 50%;
+    background: transparent; color: #9ca3af;
+    font-size: 13px; line-height: 24px; cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.order-sheet-delete-btn:hover { background: #fee2e2; color: #dc2626; }
+.order-sheet-delete-btn:focus-visible { outline: 2px solid #fca5a5; outline-offset: 1px; }
