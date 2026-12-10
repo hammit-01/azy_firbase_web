@@ -972,6 +972,15 @@ def _existing_reservation_note(cur, row: dict) -> str:
     return f"기존예약 {e['홀딩']}({client})"[:100] if client else f"기존예약 {e['홀딩']}"
 
 
+# 발주장 자동 메모에서 시트 변경 표시(2026-12-10 사용자 요청) — (sales 칸, 메모 이름)
+_ORDER_CHANGE_FIELDS = (("수량", "수량"), ("BL", "BL"), ("창고", "창고"), ("비고", "이동창고"),
+                        ("브랜드", "브랜드"), ("등급", "등급"), ("ESTNO", "EST"))
+
+
+def _is_auto_memo_token(t: str) -> bool:
+    return t.startswith(("기존예약", "수량 확인 필요")) or t == "취소" or t.endswith(" 변경")
+
+
 def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
     """창고 취합 이고 행(오늘+내일 탭) → 발주장(sales) 자동 추가(2026-12-08 사용자 요청).
     출고일=탭 날짜라 내일 탭 행은 내일 발주장에 뜬다. id=md5(moving_row_key)로 고정해
@@ -986,6 +995,14 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
             # 출고창고가 마장·수탁출고인 이고는 발주장에 안 올린다(2026-12-08 사용자 요청). 이미 들어간 것도
             # 직원이 손대지 않았으면(전표·취소·단가·배송 비어 있음) 지운다.
             skip_wh = ("마장", "수탁출고")
+            by_date: dict[str, list] = {}
+            for row in rows:
+                by_date.setdefault(row.get("_tab_date", ""), []).append(
+                    hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest())
+            changes: dict[str, list] = {}  # sid → ["수량 변경", ...]
+            # 아래 정확 일치(found)로 이어받을 옛 줄 — 변경 이어받기 후보에서 뺀다(다른 행이 가로채지 않게)
+            exact = {(r.get("_tab_date", ""), r.get("상품명", ""), r.get("BL", ""), int(r.get("재고") or 0),
+                      r.get("출고창고", ""), str(r.get("이동창고") or "")[:50]) for r in rows}
             cur.execute(
                 "DELETE FROM sales WHERE 자동=1 AND 창고 IN (%s,%s) "
                 "AND 전표=0 AND 배송취소=0 AND COALESCE(단가,0)=0 AND COALESCE(배송,'')=''", skip_wh)
@@ -1011,6 +1028,7 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                     (row.get("_tab_date", ""), row.get("상품명", ""), row.get("BL", ""), qty, row.get("출고창고", ""), note, sid),
                 )
                 found = cur.fetchone()
+                old = None
                 disp = auto_moving_manager(row)  # 발주장 배차자 필터(2026-12-09)
                 if found:
                     if found["배차자"] != disp:
@@ -1022,6 +1040,28 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                     if slip and found["순서"] != slip:
                         cur.execute("UPDATE sales SET 순서=%s WHERE id=%s", (slip, sid))
                 else:
+                    # 시트에서 수량·BL·창고 등을 고쳐 키가 바뀐 행 — 같은 날짜·품목의 옛 자동 줄(지금 시트 키에 없는 것)을
+                    # 이어받아 고치고 메모에 무엇이 바뀌었는지 남긴다(2026-12-10 사용자 요청). 예전엔 지우고 새로 넣었다.
+                    # ponytail: 같은 날 같은 품목 옛 줄이 여럿이면 정렬순서 첫 줄을 이어받음 — 엉뚱하게 짝지어지면 BL까지 비교.
+                    live = by_date.get(row.get("_tab_date", ""), [])
+                    cur.execute(
+                        f"SELECT id, 출고일, 상품명, 수량, BL, 창고, 비고, 브랜드, 등급, ESTNO FROM sales WHERE 자동=1 AND 출고일=%s "
+                        f"AND 상품명=%s AND id NOT IN ({','.join(['%s'] * len(live))}) ORDER BY 정렬순서",
+                        [row.get("_tab_date", ""), row.get("상품명", ""), *live])
+                    old = next((o for o in cur.fetchall() if (o["출고일"], o["상품명"], o["BL"], int(o["수량"] or 0),
+                                                               o["창고"], o["비고"]) not in exact), None)
+                if not found and old:
+                    new = {"수량": qty, "BL": row.get("BL", ""), "창고": row.get("출고창고", ""), "비고": note,
+                           "브랜드": row.get("브랜드", ""), "등급": row.get("등급", ""), "ESTNO": row.get("ESTNO", "")}
+                    changes[sid] = [f"{label} 변경" for col, label in _ORDER_CHANGE_FIELDS
+                                    if str(old[col] if old[col] is not None else "") != str(new[col])]
+                    cur.execute(
+                        "UPDATE sales SET id=%s, 수량=%s, BL=%s, 창고=%s, 비고=%s, 브랜드=%s, 등급=%s, ESTNO=%s, 배차자=%s, "
+                        "거래처=IF(%s='', 거래처, %s), 순서=IF(%s='', 순서, %s) WHERE id=%s",
+                        (sid, qty, new["BL"], new["창고"], note, new["브랜드"], new["등급"], new["ESTNO"], disp,
+                         party, client, slip, slip, old["id"]))
+                    log.info(f"  [이고 변경] 발주장 {row.get('상품명')} {', '.join(changes[sid]) or '키만 변경'}")
+                elif not found:
                     cur.execute(
                         "INSERT IGNORE INTO sales (id, 순서, 거래처, 상품명, 브랜드, 등급, ESTNO, 수량, BL, 창고, 비고, 출고일, 정렬순서, 자동, 배차자) "
                         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1,%s)",
@@ -1032,22 +1072,26 @@ def add_moving_rows_to_order_sheet(rows: list[dict]) -> int:
                         added += 1
                         order += 1
                 # 기존 예약(로봇2 외)·수량 확인 필요 표시(2026-12-08) — 메모가 비었거나 자동 메모일 때만 덮는다.
-                memo = ""
+                # 변경 표시·취소(2026-12-10)는 계속 남기고, 기존예약·수량 확인은 매 사이클 다시 계산.
+                # 메모가 자동 문구로만 돼 있을 때만 덮는다 — 직원이 적은 메모는 그대로.
+                auto = []
                 if not (row.get("_cancelled") or row.get("_processed") or row.get("_shipped")):
-                    memo = " / ".join(x for x in (_existing_reservation_note(cur, row),
-                                                  "수량 확인 필요" if _qty_check_needed(cur, row) else "") if x)
-                cur.execute(
-                    "UPDATE sales SET 메모=%s WHERE id=%s AND (COALESCE(메모,'')='' OR 메모 LIKE '기존예약%%' "
-                    "OR 메모 LIKE '수량 확인 필요%%') AND COALESCE(메모,'') != %s", (memo, sid, memo))
+                    auto = [x for x in (_existing_reservation_note(cur, row),
+                                        "수량 확인 필요" if _qty_check_needed(cur, row) else "") if x]
+                cur.execute("SELECT 메모 FROM sales WHERE id=%s", (sid,))
+                cur_memo = (cur.fetchone() or {}).get("메모") or ""
+                toks = [t for t in cur_memo.split(" / ") if t]
+                if all(_is_auto_memo_token(t) for t in toks):
+                    keep = [t for t in toks if t.endswith(" 변경")]
+                    keep += [c for c in changes.get(sid, []) if c not in keep]
+                    memo = " / ".join(keep + (["취소"] if row.get("_cancelled") else []) + auto)[:100]
+                    if memo != cur_memo:
+                        cur.execute("UPDATE sales SET 메모=%s WHERE id=%s", (memo, sid))
                 if row.get("_cancelled"):
                     # 시트에서 취소된 행 → 발주장 취소 체크(빨간 글씨). 해제는 안 함 — 직원 체크를 덮지 않게.
                     cur.execute("UPDATE sales SET 배송취소=1 WHERE id=%s AND 배송취소=0", (sid,))
             # 시트에서 바뀌어(BL·창고·수량 등) 지금 키와 안 맞는 자동 줄 삭제(2026-12-08). 위에서 이어받은 줄은
             # 이미 새 id라 안 지워진다. 행이 0건인 날짜(시트 못 읽음)는 건드리지 않는다.
-            by_date: dict[str, list] = {}
-            for row in rows:
-                by_date.setdefault(row.get("_tab_date", ""), []).append(
-                    hashlib.md5(moving_row_key(row).encode("utf-8")).hexdigest())
             for date, sids in by_date.items():
                 if not date or not sids:
                     continue

@@ -297,6 +297,12 @@ function B_buildColumnIndex(source, headerRow) {
         var headerName = source.fields[fieldKey];
         if (!headerName) return -1;
         var idx = headerIdx[normalize(headerName)];
+        if (idx === undefined && fieldKey === 'resv_party') {
+            // 열 제목이 "예약거래처"·"예약 매출처"·"예약처" 등으로 달라도 "예약"이 들어간 첫 열을 쓴다(2026-12-10)
+            for (var h in headerIdx) {
+                if (h.indexOf('예약') !== -1) return headerIdx[h];
+            }
+        }
         return idx === undefined ? -1 : idx;
     }
 
