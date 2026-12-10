@@ -2308,8 +2308,9 @@ function orderSheetRowHtml(r) {
 // 정렬순서(마우스 드래그로 바뀌는 정수, 2026-09-08) 기준 정렬 — "순서"
 // 텍스트 칸은 자유 입력이라 정렬과 무관(사용자 지정).
 function sortOrderSheetRows(rows) {
-    // 거래처명 오름차순이 먼저, 같은 거래처 안에서만 드래그 순서(2026-12-08 사용자 요청)
-    return [...rows].sort((a, b) =>
+    // 수량 확인 필요 행이 맨 위(2026-12-10), 그다음 거래처명 오름차순, 같은 거래처 안에서만 드래그 순서(2026-12-08)
+    const chk = r => String(r.메모 || "").includes("수량 확인 필요") ? 0 : 1;
+    return [...rows].sort((a, b) => chk(a) - chk(b) ||
         String(a.거래처 ?? "").localeCompare(String(b.거래처 ?? ""), "ko") || (a.정렬순서 ?? 0) - (b.정렬순서 ?? 0));
 }
 
