@@ -642,18 +642,19 @@ def complete_shipped_moving_reservations(rows: list[dict], cancel: bool = False)
                         cur.execute(f"SELECT id FROM {t} WHERE uid=%s AND status='ACTIVE'", (key,))
                         ids += [r["id"] for r in cur.fetchall()]
                     # 예약 후 시트 행이 고쳐지면(매출처·이동창고 등) 키가 달라져 못 찾는다(2026-12-08 실제 6건).
-                    # 그땐 같은 재고(BL+창고)·같은 수량·같은 출고일의 로봇2 예약으로 찾는다.
+                    # 그땐 같은 재고 행(BL+창고+EST+등급+상품명)·같은 수량·같은 출고일의 로봇2 예약으로 찾는다.
+                    # BL+창고만 보면 같은 BL 다른 상품 예약을 잘못 취소한다(2026-12-11 알목심 행이 늑간 예약 취소).
                     if not ids and row.get("BL"):
                         inv = _table_for_warehouse(row.get("출고창고", ""))
                         hr = "holding_records" if inv == "inventory" else "azy_holding_records"
-                        cur.execute(
-                            f"SELECT h.id FROM {hr} h JOIN {inv} i ON h.pk IN (i.pk, i.id) "
-                            f"WHERE h.홀딩 IN {_AUTO_MANAGERS_SQL} AND h.status='ACTIVE' AND h.출고일=%s AND h.수량=%s "
-                            f"AND i.BL=%s AND i.창고 LIKE CONCAT(%s, '%%') LIMIT 1",
-                            (row.get("_tab_date", ""), int(row.get("재고") or 0),
-                             row["BL"], row.get("출고창고", "")),
-                        )
-                        ids += [r["id"] for r in cur.fetchall()]
+                        m = _match_moving_inventory(cur, inv, row)
+                        if len(m) == 1:
+                            cur.execute(
+                                f"SELECT id FROM {hr} WHERE 홀딩 IN {_AUTO_MANAGERS_SQL} AND status='ACTIVE' "
+                                f"AND 출고일=%s AND 수량=%s AND pk IN (%s, %s) LIMIT 1",
+                                (row.get("_tab_date", ""), int(row.get("재고") or 0), m[0]["pk"], m[0]["id"]),
+                            )
+                            ids += [r["id"] for r in cur.fetchall()]
                 # 로봇2 예약이 없으면(기존 예약이 있어 안 걸었던 행) 출고증이 내려온 순간 그 기존 예약을
                 # 취소하고 연결된 창고이동도 취소 표시(2026-12-08 사용자 규칙 — 수기로 하던 일).
                 # 취소한 예약 uid에 행 키를 남겨 다음 사이클에 같은 수량 다른 예약까지 또 취소하지 않게 한다.
