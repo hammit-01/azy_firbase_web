@@ -27,6 +27,7 @@ _COL = {
     "cancel":       "취소",    # 2026-12-08 — Apps Script가 취소 행도 넘김(발주장 취소 표시용)
     "dispatcher":   "배차자",  # 2026-12-08 — 새벽/1616도 넘김(새벽마장/오후마장 구분)
     "resv_party":   "예약거래처",  # 2026-12-09 — 예약 잡은 거래처(매출처와 다르거나 비었을 때)
+    "weight":       "실중량",      # 2026-12-11 — "계근X"면 출고증 대신 처리 체크로 출고 판정
 }
 
 _TRUTHY = (True, "TRUE", "true", "True", 1, "1")
@@ -111,6 +112,10 @@ def load_moving_rows(dt=None) -> list[dict]:
         # 예약·이동 표시를 유지한다(2026-12-08 사용자 규칙).
         if dispatcher == "새벽" and not (is_today and now_t >= "08:00"):
             processed = False
+        # 실중량 "계근X"(계근 안 함) 행은 출고증이 먼저 적혀 있어도 창고 처리가 안 끝난 것 — 처리 체크 때 출고로 본다
+        # (2026-12-11 사용자 규칙)
+        if "계근" in str(row.get(_COL["weight"], "") or ""):
+            shipped = is_today and processed and now_t >= "08:00"
         result.append({
             "id":     f"{today}_{i}",
             "상품명":  item,
