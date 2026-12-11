@@ -430,11 +430,15 @@ function B_aggregateForDate(date) {
 }
 
 function B_aggregateToday() {
+    // (2026-12-11) 금·토에는 다음 월요일 탭까지 취합(일요일은 건너뜀)
     var today = new Date();
-    var tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-    var todayCount = B_aggregateForDate(today);
-    var tomorrowCount = B_aggregateForDate(tomorrow);
-    return todayCount + tomorrowCount;
+    var count = B_aggregateForDate(today);
+    var span = { 5: 3, 6: 2 }[Utilities.formatDate(today, TZ, 'u')] || 1; // u: 1=월 … 7=일
+    for (var d = 1; d <= span; d++) {
+        var day = new Date(today.getTime() + d * 24 * 60 * 60 * 1000);
+        if (Utilities.formatDate(day, TZ, 'u') !== '7') count += B_aggregateForDate(day);
+    }
+    return count;
 }
 
 // ===== 공통 진입점: 트리거 / 메뉴 =====

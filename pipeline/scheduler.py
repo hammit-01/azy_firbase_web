@@ -530,8 +530,14 @@ def run_pipeline():
                 # apply_moving_deductions에는 안 넘긴다(재고 차감 없이 화면 표시만).
                 try:
                     from zoneinfo import ZoneInfo as _ZoneInfo
-                    tomorrow = datetime.now(_ZoneInfo("Asia/Seoul")) + _timedelta(days=1)
-                    moving_next_all = load_moving_rows(dt=tomorrow)
+                    # 금·토에는 다음 월요일 탭까지 읽는다(일요일 탭은 없음, 2026-12-11 사용자 요청)
+                    now_kst = datetime.now(_ZoneInfo("Asia/Seoul"))
+                    span = {4: 3, 5: 2}.get(now_kst.weekday(), 1)
+                    moving_next_all = []
+                    for d in range(1, span + 1):
+                        day = now_kst + _timedelta(days=d)
+                        if day.weekday() != 6:
+                            moving_next_all += load_moving_rows(dt=day)
                 except Exception as e:
                     log.warning(f"익일 이고 미리보기 로드 실패: {e}")
                     moving_next_all = []
