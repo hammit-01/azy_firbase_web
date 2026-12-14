@@ -473,6 +473,7 @@ class ReservationBody(BaseModel):
     담당자: str = ""
     출고일: str = ""
     비고:   str = ""  # outbound 전용 컬럼(2026-08-19) — /api/reservations 쪽은 create_reservation이 무시
+    재고id: str = ""  # 화면에서 고른 재고 행 id — 조건이 같은 행이 여럿일 때 구분(2026-12-14)
 
 @app.get("/api/reservations")
 def list_all_reservations():

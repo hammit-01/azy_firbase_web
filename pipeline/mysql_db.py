@@ -1152,6 +1152,9 @@ def create_reservation(conn, product: dict) -> dict:
              product.get("유통기한", ""), product.get("평중") or 0),
         )
         matches = cur.fetchall()
+        # 조건이 전부 같은 행이 여럿이면(같은 로트의 "박스파손" 1박스 등, 2026-12-14) 화면에서 고른 행 id로 고른다
+        if len(matches) > 1 and product.get("재고id"):
+            matches = [m for m in matches if product["재고id"] in (m["id"], m["pk"])] or matches
         if len(matches) != 1:
             raise ValueError(f"재고 매칭 {len(matches)}건 — 정확히 1건이어야 예약 가능")
         src = matches[0]

@@ -58,6 +58,7 @@ export async function holdingData(item, holdQty, releaseDate, note, memo = "", n
             거래처: memo || item.memo || "",
             담당자: note?.trim() || "",
             출고일: releaseDate || "",
+            재고id: String(rawId ?? ""),
         };
         const rec = await createReservation(reservationFields);
 
