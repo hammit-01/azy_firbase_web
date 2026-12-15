@@ -121,9 +121,7 @@ export function applyRoleVisibility(role) {
     const hideLoginOnly = !role || role === "로봇";  // 출고로봇(권한 "로봇")은 타창고매출현황 비고만(2026-12-15)
     LOGIN_ONLY_SELECTORS.forEach(sel => {
         const el = document.querySelector(sel);
-        // 배차 로봇(부서 "로봇", 권한 "일반")은 예약만 — 발주장 숨김(2026-12-15)
-        const robotHidden = sel === ".order-sheet-tab-btn" && getStoredUser()?.부서 === "로봇";
-        if (el) el.style.display = hideLoginOnly || robotHidden ? "none" : "";
+        if (el) el.style.display = hideLoginOnly ? "none" : "";
     });
 
     // 추가/수정/예약 — 탭 제한 + 권한 제한을 같이 적용(2026-08-19)
@@ -164,6 +162,15 @@ export function applyRoleVisibility(role) {
     if (reservationsBtn) {
         const isTeamLead = getStoredUser()?.직급 === "팀장";
         reservationsBtn.textContent = (hasEditorAccess(role) || isTeamLead || hasReservationsFullAccess()) ? "예약 현황" : "나의 예약";
+    }
+
+    // 로봇 계정(부서 "로봇", 2026-12-15) — 맡은 일 탭만. 출고로봇(권한 "로봇")은 타창고매출현황 비고,
+    // 일반·새벽·오후배차(권한 "일반")는 재고장 예약 + 나의 예약만.
+    if (getStoredUser()?.부서 === "로봇") {
+        const keep = role === "로봇" ? ["main", "sales"] : ["main", "reservations"];
+        ["main", "reservations", "sales", "moves", "price", "order-sheet", "changes", "crawling", "manual"]
+            .filter(t => !keep.includes(t))
+            .forEach(t => { const el = document.querySelector(`.${t}-tab-btn`); if (el) el.style.display = "none"; });
     }
 }
 
