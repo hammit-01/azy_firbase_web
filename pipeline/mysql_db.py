@@ -831,7 +831,7 @@ def auto_reserve_moving_rows(rows: list[dict]) -> int:
                     table = _table_for_warehouse(row["출고창고"])
                     inv = _match_moving_inventory(
                         cur, table, row,
-                        "상품명, 브랜드, 등급, ESTNO, BL, 창고, COALESCE(상태,'') AS 상태, "
+                        "id AS 재고id, 상품명, 브랜드, 등급, ESTNO, BL, 창고, COALESCE(상태,'') AS 상태, "
                         "COALESCE(유통기한,'') AS 유통기한, COALESCE(평중,0) AS 평중")
                     if len(inv) != 1:
                         log.info(f"  [이고 자동예약] 매칭 {len(inv)}건 — 건너뜀: {bl} {row['출고창고']} {qty}박스")
@@ -2498,6 +2498,7 @@ def create_warehouse_move(conn, row: dict) -> dict:
         "상태": row.get("상태", ""), "유통기한": row.get("유통기한", ""), "평중": row.get("평중"),
         "수량": row.get("수량"), "거래처": client, "담당자": manager,
         "출고일": row.get("이동일자", ""),
+        "재고id": str(row.get("pk") or "").removeprefix("azy:"),  # 같은 조건 행이 여럿일 때 구분(2026-12-15)
     })
     row["예약id"] = reservation["id"]
     # 이 이동이 방금 새로 만든 예약이라 취소/수량변경이 그대로 예약에도 반영돼야
