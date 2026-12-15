@@ -23,6 +23,7 @@ export function showToast(msg, type = "success") {
 }
 
 export function showError(msg) {
+    (window.__azyErrors = window.__azyErrors || []).push(`${new Date().toLocaleTimeString("ko-KR")} [알림] ${msg}`);  // 에러 접수 자동 첨부용
     showToast(msg, "error");
 }
 

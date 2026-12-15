@@ -1093,6 +1093,75 @@ def root():
     return RedirectResponse(url="/warehouse_main.html")
 
 
+# ── 에러 접수(2026-12-15) — 누구나 접수, 목록은 관리자(권한 관리자·직급 총괄)만 ──
+# 재현 순서·실제 결과·기대 결과는 필수(에러 문구만 보내는 접수 방지). 화면 캡처·최근 오류는 화면이 자동 첨부.
+# ponytail: 관리자 확인은 user_id로 DB 권한만 봄(사이트 전체가 토큰 인증 없음) — 인증 생기면 그걸로 교체.
+_ERROR_REPORTS_DDL = """CREATE TABLE IF NOT EXISTS error_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    user_id VARCHAR(32), user_name VARCHAR(64), 화면 VARCHAR(64), 빈도 VARCHAR(16), 대상 VARCHAR(255),
+    재현순서 TEXT, 실제결과 TEXT, 기대결과 TEXT, 최근오류 TEXT, 환경 TEXT, 캡처 MEDIUMTEXT,
+    status VARCHAR(16) DEFAULT '접수') DEFAULT CHARSET=utf8mb4"""
+
+
+class ErrorReportBody(BaseModel):
+    user_id: str = ""
+    user_name: str = ""
+    화면: str = ""
+    빈도: str = ""
+    대상: str = ""
+    재현순서: str
+    실제결과: str
+    기대결과: str
+    최근오류: str = ""
+    환경: str = ""
+    캡처: str = ""
+
+
+def _require_admin(cur, user_id: str):
+    cur.execute("SELECT 권한, 직급 FROM employees WHERE id=%s", (user_id,))
+    r = cur.fetchone()
+    if not r or (r["권한"] != "관리자" and r["직급"] != "총괄"):
+        raise HTTPException(403, "관리자만 볼 수 있습니다")
+
+
+@app.post("/api/error_reports")
+def create_error_report(body: ErrorReportBody):
+    steps = [s for s in body.재현순서.splitlines() if s.strip()]
+    if len(steps) < 2 or not body.실제결과.strip() or not body.기대결과.strip():
+        raise HTTPException(400, "재현 순서(2단계 이상)·실제 결과·기대 결과를 모두 적어 주세요")
+    d = body.dict()
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute(_ERROR_REPORTS_DDL)
+        cols = list(d)
+        cur.execute(f"INSERT INTO error_reports ({', '.join(f'`{c}`' for c in cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
+                    [d[c] for c in cols])
+        conn.commit()
+        return {"id": cur.lastrowid}
+
+
+@app.get("/api/error_reports")
+def list_error_reports(user_id: str):
+    with get_conn() as conn, conn.cursor() as cur:
+        _require_admin(cur, user_id)
+        cur.execute(_ERROR_REPORTS_DDL)
+        cur.execute("SELECT * FROM error_reports ORDER BY id DESC LIMIT 200")
+        return {"data": [{**r, "created_at": str(r["created_at"])} for r in cur.fetchall()]}
+
+
+class ErrorReportStatusBody(BaseModel):
+    user_id: str
+    status: str
+
+
+@app.put("/api/error_reports/{rid}")
+def update_error_report(rid: int, body: ErrorReportStatusBody):
+    with get_conn() as conn, conn.cursor() as cur:
+        _require_admin(cur, body.user_id)
+        cur.execute("UPDATE error_reports SET status=%s WHERE id=%s", (body.status, rid))
+        conn.commit()
+    return {"ok": True}
+
+
 # 탭별 주소(2026-11-27) — /reservations 등으로 바로 열거나 새로고침해도
 # 재고장 페이지 하나를 돌려주고, 어느 탭을 열지는 프론트(events.js TAB_PATHS)가 주소를 보고 정한다.
 # 탭 주소는 한 단계라 화면 파일의 상대 경로(./css, ./js)가 그대로 맞는다.
@@ -1109,3 +1178,4 @@ app.mount("/", StaticFiles(directory="front_end/html", html=True), name="static"
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("api_server:app", host="0.0.0.0", port=8000, reload=False)
+
