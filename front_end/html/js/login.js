@@ -121,7 +121,9 @@ export function applyRoleVisibility(role) {
     const hideLoginOnly = !role || role === "로봇";  // 출고로봇(권한 "로봇")은 타창고매출현황 비고만(2026-12-15)
     LOGIN_ONLY_SELECTORS.forEach(sel => {
         const el = document.querySelector(sel);
-        if (el) el.style.display = hideLoginOnly ? "none" : "";
+        // 배차 로봇(부서 "로봇", 권한 "일반")은 예약만 — 발주장 숨김(2026-12-15)
+        const robotHidden = sel === ".order-sheet-tab-btn" && getStoredUser()?.부서 === "로봇";
+        if (el) el.style.display = hideLoginOnly || robotHidden ? "none" : "";
     });
 
     // 추가/수정/예약 — 탭 제한 + 권한 제한을 같이 적용(2026-08-19)
