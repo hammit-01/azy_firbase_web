@@ -118,7 +118,7 @@ export function applyRoleVisibility(role) {
         if (el) el.style.display = hideEditorOnly ? "none" : "";
     });
 
-    const hideLoginOnly = !role;
+    const hideLoginOnly = !role || role === "로봇";  // 출고로봇(권한 "로봇")은 타창고매출현황 비고만(2026-12-15)
     LOGIN_ONLY_SELECTORS.forEach(sel => {
         const el = document.querySelector(sel);
         if (el) el.style.display = hideLoginOnly ? "none" : "";
@@ -139,7 +139,7 @@ export function applyRoleVisibility(role) {
     const canAddOnTab = tab === "price" ? hasPriceEditAccess() : isEditor;
     if (insertBtn) insertBtn.style.display = (tab !== "reservations" && tab !== "changes" && tab !== "manual" && canAddOnTab) ? "" : "none";
     if (updateBtn) updateBtn.style.display = (mainOnly && isEditor) ? "" : "none";
-    if (holdingBtn) holdingBtn.style.display = (mainOnly && !!role) ? "" : "none";
+    if (holdingBtn) holdingBtn.style.display = (mainOnly && !!role && role !== "로봇") ? "" : "none";
     if (moveBtn) moveBtn.style.display = (mainOnly && movesEditEnabled) ? "" : "none";
     // 전체취소/전체삭제 — 타창고매출현황/전략단가/예약현황(나의예약)/업데이트에서는
     // 숨김, 재고장 탭에서만 노출(2026-08-20). 전체삭제는 기존처럼 편집자만.
