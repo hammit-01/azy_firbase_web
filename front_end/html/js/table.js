@@ -1088,7 +1088,7 @@ function salesAccess(r) {
         canEdit: isEditor || isOwner,       // 출고변경
         canCancel: isEditor || isOwner,     // 출고취소(2026-08-20: 담당자 본인도 가능)
         canEditNote: isEditor || isOwner,   // 전달사항 수정(2026-08-20: 담당자 본인도 가능, 조회는 누구나)
-        canEditRemark: isEditor || user?.권한 === "로봇",  // 비고 칸(2026-08-20: 담당자 본인이어도 사원은 불가, 2026-12-15 출고로봇 접수번호용)
+        canEditRemark: isEditor || user?.권한 === "로봇" || user?.이름 === "출고로봇",  // 비고 칸(2026-08-20: 담당자 본인이어도 사원은 불가, 2026-12-15 출고로봇 접수번호용)
         canOthers: isEditor,                // 출고완료/등록완료 등 나머지는 편집자 전용 그대로
     };
 }

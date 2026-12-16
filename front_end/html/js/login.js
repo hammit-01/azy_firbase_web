@@ -166,8 +166,10 @@ export function applyRoleVisibility(role) {
 
     // 로봇 계정(부서 "로봇", 2026-12-15) — 맡은 일 탭만. 출고로봇(권한 "로봇")은 타창고매출현황 비고,
     // 일반·새벽·오후배차(권한 "일반")는 재고장 예약 + 나의 예약만.
-    if (getStoredUser()?.부서 === "로봇") {
-        const keep = role === "로봇" ? ["main", "sales"] : ["main", "reservations"];
+    // 권한값 대신 계정 이름으로 구분 — 권한 바뀌기 전 로그인이 브라우저에 남아 있어도 맞게(2026-12-16)
+    const robot = getStoredUser();
+    if (robot?.부서 === "로봇") {
+        const keep = robot.이름 === "출고로봇" ? ["main", "sales"] : ["main", "reservations"];
         ["main", "reservations", "sales", "moves", "price", "order-sheet", "changes", "crawling", "manual"]
             .filter(t => !keep.includes(t))
             .forEach(t => { const el = document.querySelector(`.${t}-tab-btn`); if (el) el.style.display = "none"; });
