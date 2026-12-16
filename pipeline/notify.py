@@ -166,9 +166,12 @@ def create_rule(conn, body: dict) -> dict:
 
 
 def list_rules(conn, user: str) -> list:
-    """내가 만들었거나 내가 받는 규칙."""
+    """내가 만들었거나 내가 받는 규칙. 관리자(권한 관리자·직급 총괄)는 전 직원 규칙(2026-12-16)."""
     ensure_tables(conn)
-    return [r for r in _load_rules(conn) if r["생성자"] == user or user in r["대상"]]
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM employees WHERE 이름=%s AND (권한='관리자' OR 직급='총괄') LIMIT 1", (user,))
+        is_admin = cur.fetchone() is not None
+    return [r for r in _load_rules(conn) if is_admin or r["생성자"] == user or user in r["대상"]]
 
 
 def delete_rule(conn, rule_id: str) -> None:

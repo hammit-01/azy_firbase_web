@@ -120,11 +120,12 @@ function inboxHtml(inbox) {
 }
 
 function rulesHtml(rules) {
-    if (!rules.length) return `<tr><td colspan="6" class="notify-empty">예약된 알림이 없습니다.</td></tr>`;
+    if (!rules.length) return `<tr><td colspan="7" class="notify-empty">예약된 알림이 없습니다.</td></tr>`;
     return rules.map(r => `
         <tr>
             <td class="nf-wrap">${esc(describe(r))}</td>
             <td class="nf-wrap">${esc(r.대상.join(", "))}</td>
+            <td>${esc(r.생성자)}</td>
             <td>입고 즉시</td>
             <td>매번</td>
             <td>사용 중</td>
@@ -232,7 +233,7 @@ async function render(view) {
         <h3 class="crawling-section-title">알림 예약 목록</h3>
         <div class="crawling-totals-wrap notify-scroll">
         <table class="reservations-table notify-list-table">
-            <thead><tr><th>알림 내용</th><th>받는 사람</th><th>알림 시각</th><th>반복</th><th>상태</th><th></th></tr></thead>
+            <thead><tr><th>알림 내용</th><th>받는 사람</th><th>만든 사람</th><th>알림 시각</th><th>반복</th><th>상태</th><th></th></tr></thead>
             <tbody>${rulesHtml(rules)}</tbody>
         </table>
         </div>
