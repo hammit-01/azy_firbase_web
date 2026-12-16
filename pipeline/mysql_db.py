@@ -2933,3 +2933,25 @@ def get_ghost_inventory_rows(conn) -> list[dict]:
             )
             rows += cur.fetchall()
     return rows
+
+
+_QTY_SUM = ("CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) "
+            "THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED)")
+
+
+def fetch_inventory_with_available(cur, table: str, today: str) -> list:
+    """재고장 행 + 예약수량·가용재고(조회 시점 계산, 2026-08-05 재설계·2026-08-14 outbound 반영).
+    가용 = 실재고 − ACTIVE 예약 − ACTIVE outbound, 예약수량 = 예약 + 당일출고.
+    /api/inventory·/api/azy_inventory와 부족 알림(pipeline/notify.py)이 같은 식을 쓰도록 한 곳에 둔다(2026-12-16)."""
+    hr = "holding_records" if table == "inventory" else "azy_holding_records"
+    cur.execute(
+        "SELECT i.*, COALESCE(r.예약재고, 0) + COALESCE(ob_today.당일출고재고, 0) AS 예약수량, "
+        "i.재고 - COALESCE(r.예약재고, 0) - COALESCE(ob.출고수량, 0) AS 가용재고 "
+        f"FROM {table} i "
+        f"LEFT JOIN (SELECT pk, {_QTY_SUM} AS 예약재고 FROM {hr} WHERE status='ACTIVE' GROUP BY pk) r ON i.id = r.pk "
+        f"LEFT JOIN (SELECT pk, {_QTY_SUM} AS 출고수량 FROM outbound WHERE status='ACTIVE' GROUP BY pk) ob ON i.id = ob.pk "
+        f"LEFT JOIN (SELECT pk, {_QTY_SUM} AS 당일출고재고 FROM outbound WHERE status='ACTIVE' AND 출고일=%s GROUP BY pk) ob_today ON i.id = ob_today.pk "
+        "ORDER BY i.상품명, i.브랜드, i.등급",
+        (today,),
+    )
+    return cur.fetchall()

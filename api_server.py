@@ -10,6 +10,7 @@ from typing import Any
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from pipeline.mysql_db import (
+    fetch_inventory_with_available,
     get_conn, sync_freeze, sync_estno_prefix, log_change, log_activity,
     upsert_inventory, delete_inventory,
     upsert_holding_record, delete_holding_record,
@@ -60,23 +61,9 @@ def get_inventory():
     반영) — 예약을 아무리 잘못 만들어도 실재고(원본) 자체는 항상 정확하고,
     화면에 보여줄 값만 매번 다시 계산되므로 어긋난 채로 굳어질 수 없다.
     화면의 "예약" 열(예약수량)은 예약재고 + 당일출고재고(2026-08-14)."""
-    today = _today_iso()
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT i.*, COALESCE(r.예약재고, 0) + COALESCE(ob_today.당일출고재고, 0) AS 예약수량, "
-                "i.재고 - COALESCE(r.예약재고, 0) - COALESCE(ob.출고수량, 0) AS 가용재고 "
-                "FROM inventory i "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 예약재고 FROM holding_records "
-                "           WHERE status='ACTIVE' GROUP BY pk) r ON i.id = r.pk "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 출고수량 FROM outbound "
-                "           WHERE status='ACTIVE' GROUP BY pk) ob ON i.id = ob.pk "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 당일출고재고 FROM outbound "
-                "           WHERE status='ACTIVE' AND 출고일=%s GROUP BY pk) ob_today ON i.id = ob_today.pk "
-                "ORDER BY i.상품명, i.브랜드, i.등급",
-                (today,),
-            )
-            rows = cur.fetchall()
+            rows = fetch_inventory_with_available(cur, "inventory", _today_iso())
     return {"data": rows}
 
 
@@ -328,23 +315,9 @@ def count_holding_by_pk(pk: str):
 def get_azy_inventory():
     """가용재고는 조회 시점 계산(get_inventory와 동일 원칙 — 2026-08-05 재설계,
     2026-08-14 outbound 반영). "예약" 열은 예약재고 + 당일출고재고."""
-    today = _today_iso()
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT i.*, COALESCE(r.예약재고, 0) + COALESCE(ob_today.당일출고재고, 0) AS 예약수량, "
-                "i.재고 - COALESCE(r.예약재고, 0) - COALESCE(ob.출고수량, 0) AS 가용재고 "
-                "FROM azy_inventory i "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 예약재고 FROM azy_holding_records "
-                "           WHERE status='ACTIVE' GROUP BY pk) r ON i.id = r.pk "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 출고수량 FROM outbound "
-                "           WHERE status='ACTIVE' GROUP BY pk) ob ON i.id = ob.pk "
-                "LEFT JOIN (SELECT pk, CAST(SUM(CASE WHEN 수량내림=1 AND (출고일 > CURDATE() OR (출고일 = CURDATE() AND CURTIME() < '08:00:00')) THEN COALESCE(원수량,수량) ELSE 수량 END) AS SIGNED) AS 당일출고재고 FROM outbound "
-                "           WHERE status='ACTIVE' AND 출고일=%s GROUP BY pk) ob_today ON i.id = ob_today.pk "
-                "ORDER BY i.상품명, i.브랜드, i.등급",
-                (today,),
-            )
-            rows = cur.fetchall()
+            rows = fetch_inventory_with_available(cur, "azy_inventory", _today_iso())
     return {"data": rows}
 
 
@@ -1017,6 +990,11 @@ class NotifyRuleBody(BaseModel):
     브랜드: str = ""
     등급: str = ""
     ESTNO: str = ""
+    BL: str = ""
+    유통기한_from: str = ""
+    유통기한_to: str = ""
+    종류: str = "입고"           # "부족" = 가용 합계가 기준수량 이하로 떨어지면(2026-12-16)
+    기준수량: int | None = None
     대상: list[str] = []
     생성자: str
 

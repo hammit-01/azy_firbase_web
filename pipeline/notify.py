@@ -9,6 +9,10 @@
   - 본 적 있는 행이고 재고가 늘어남  → 입고(수량 증가)
   - 사라진 행은 기억에서 지움        → 나중에 다시 생기면 새 로트로 잡힘
 규칙을 만든 순간의 재고는 기준선으로만 저장(알림 없음).
+
+부족 알림(2026-12-16, 종류="부족"): 조건에 맞는 행들의 가용 합계(실재고 − 예약 − 출고, 음수 행은 0)가
+기준수량 이하로 떨어지면 한 번 알리고(부족중=1), 다시 기준 위로 올라가면 부족중=0으로 되돌려
+다음에 또 떨어질 때 다시 알린다. 만들 때 이미 기준 이하면 그 자리에서 한 번 알린다.
 """
 import json
 import uuid
@@ -48,6 +52,14 @@ def ensure_tables(conn) -> None:
             ("notifications", "등급", "VARCHAR(50) DEFAULT '' AFTER 브랜드"),
             ("notifications", "ESTNO", "VARCHAR(50) DEFAULT '' AFTER 상품명"),
             ("notifications", "item_key", "VARCHAR(255) DEFAULT '' AFTER rule_id"),  # 알림 클릭 → 재고장 행 바로 선택
+            # 부족 알림(2026-12-16)
+            ("notify_rules", "종류", "VARCHAR(8) DEFAULT '입고'"),
+            ("notify_rules", "BL", "VARCHAR(50) DEFAULT ''"),
+            ("notify_rules", "유통기한_from", "VARCHAR(10) DEFAULT ''"),
+            ("notify_rules", "유통기한_to", "VARCHAR(10) DEFAULT ''"),
+            ("notify_rules", "기준수량", "INT DEFAULT 0"),
+            ("notify_rules", "부족중", "TINYINT DEFAULT 0"),
+            ("notifications", "종류", "VARCHAR(8) DEFAULT '입고'"),
         ):
             cur.execute(f"SHOW COLUMNS FROM {table} LIKE %s", (col,))
             if not cur.fetchone():
@@ -76,7 +88,26 @@ def matches(rule: dict, item: dict) -> bool:
         return False
     if rule.get("ESTNO") and _norm(item.get("ESTNO")) != _norm(rule["ESTNO"]):
         return False
+    if rule.get("BL") and _norm(item.get("BL")) != _norm(rule["BL"]):
+        return False
+    exp = str(item.get("유통기한") or "").replace("-", ".")
+    if rule.get("유통기한_from") and not (exp and exp >= rule["유통기한_from"].replace("-", ".")):
+        return False
+    if rule.get("유통기한_to") and not (exp and exp <= rule["유통기한_to"].replace("-", ".")):
+        return False
     return True
+
+
+def available_total(rule: dict, items: dict) -> tuple:
+    """조건에 맞는 행들의 가용 합계(음수 행은 0)와, 알림 클릭 시 보여줄 대표 행 key(가용 가장 큰 행)."""
+    hit = {k: max(0, int(r.get("가용재고") or 0)) for k, r in items.items() if matches(rule, r)}
+    return sum(hit.values()), max(hit, key=hit.get, default="")
+
+
+def shortage_step(total: int, threshold: int, was_short: bool) -> tuple:
+    """→ (지금 알릴지, 새 부족중). 기준 이하로 처음 떨어질 때만 알리고, 기준 위로 올라오면 다시 켠다."""
+    short = total <= threshold
+    return (short and not was_short), short
 
 
 def diff_arrivals(seen: dict, current: dict) -> list:
@@ -102,11 +133,13 @@ def _load_rules(conn, active_only=True) -> list:
 
 
 def _load_items(conn) -> dict:
+    """재고장 행 전체 + 가용재고(이고 표시행은 moving_inventory라 여기 안 들어옴)."""
+    from pipeline.mysql_db import fetch_inventory_with_available
+    today = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
     items = {}
     with conn.cursor() as cur:
         for t in ("inventory", "azy_inventory"):
-            cur.execute(f"SELECT id, 창고, 상품명, 브랜드, 등급, ESTNO, 재고 FROM {t}")
-            for r in cur.fetchall():
+            for r in fetch_inventory_with_available(cur, t, today):
                 items[f"{t}:{r['id']}"] = r
     return items
 
@@ -135,11 +168,27 @@ def create_rule(conn, body: dict) -> dict:
         "브랜드": (body.get("브랜드") or "").strip(),
         "등급": (body.get("등급") or "").strip().upper(),
         "ESTNO": (body.get("ESTNO") or "").strip(),
+        "BL": (body.get("BL") or "").strip(),
+        "유통기한_from": (body.get("유통기한_from") or "").strip().replace("-", "."),
+        "유통기한_to": (body.get("유통기한_to") or "").strip().replace("-", "."),
+        "종류": "부족" if body.get("종류") == "부족" else "입고",
+        "기준수량": body.get("기준수량"),
         "대상": [n for n in body.get("대상") or [] if n],
         "생성자": body.get("생성자") or "",
     }
-    if not rule["창고"] and not (rule["상품명"] or rule["브랜드"] or rule["등급"] or rule["ESTNO"]):
+    if not rule["창고"] and not (rule["상품명"] or rule["브랜드"] or rule["등급"] or rule["ESTNO"] or rule["BL"]):
         raise ValueError("창고나 상품 조건을 하나 이상 정하세요")
+    if rule["종류"] == "부족":
+        try:
+            rule["기준수량"] = int(rule["기준수량"])
+        except (TypeError, ValueError):
+            raise ValueError("기준 수량을 숫자로 입력하세요")
+        if rule["기준수량"] < 0:
+            raise ValueError("기준 수량은 0 이상이어야 합니다")
+        if not (rule["상품명"] or rule["브랜드"] or rule["ESTNO"] or rule["BL"]):
+            raise ValueError("부족 알림은 상품명·브랜드·EST·BL 중 하나 이상 정하세요")
+    else:
+        rule["기준수량"] = 0
     if not rule["대상"]:
         raise ValueError("받을 직원을 한 명 이상 고르세요")
     with conn.cursor() as cur:
@@ -154,15 +203,51 @@ def create_rule(conn, body: dict) -> dict:
         outside = [n for n in rule["대상"] if n not in allowed]
         if outside:
             raise ValueError(f"같은 팀원만 받는 사람으로 지정할 수 있습니다: {', '.join(outside)}")
+        items = _load_items(conn)
+        rule["부족중"] = 0
+        if rule["종류"] == "부족":
+            total, key = available_total(rule, items)
+            rule["현재가용"] = total
+            if total <= rule["기준수량"]:  # 이미 기준 이하 — 바로 한 번 알림
+                _send_shortage(cur, rule, items, total, key, _now())
+                rule["부족중"] = 1
         cur.execute(
-            "INSERT INTO notify_rules (id, 창고, 상품명, 브랜드, 등급, ESTNO, 대상, 생성자, created_at, active) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,1)",
+            "INSERT INTO notify_rules (id, 창고, 상품명, 브랜드, 등급, ESTNO, BL, 유통기한_from, 유통기한_to, 종류, 기준수량, 부족중, "
+            "대상, 생성자, created_at, active) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,1)",
             (rule["id"], json.dumps(rule["창고"], ensure_ascii=False), rule["상품명"], rule["브랜드"],
-             rule["등급"], rule["ESTNO"], json.dumps(rule["대상"], ensure_ascii=False), rule["생성자"], _now()),
+             rule["등급"], rule["ESTNO"], rule["BL"], rule["유통기한_from"], rule["유통기한_to"], rule["종류"],
+             rule["기준수량"], rule["부족중"], json.dumps(rule["대상"], ensure_ascii=False), rule["생성자"], _now()),
         )
-        # 지금 있는 재고는 기준선 — 만든 직후 알림이 쏟아지지 않게
-        _replace_seen(cur, rule["id"], _current_for(rule, _load_items(conn)))
+        if rule["종류"] == "입고":
+            # 지금 있는 재고는 기준선 — 만든 직후 알림이 쏟아지지 않게
+            _replace_seen(cur, rule["id"], _current_for(rule, items))
     return rule
+
+
+def _rule_label(rule: dict) -> str:
+    parts = [rule.get("브랜드"), rule.get("등급"), rule.get("상품명")]
+    label = " ".join(x for x in parts if x) or "조건 상품"
+    if rule.get("ESTNO"):
+        label += f" (EST {rule['ESTNO']})"
+    if rule.get("BL"):
+        label += f" BL {rule['BL']}"
+    return label
+
+
+def _send_shortage(cur, rule: dict, items: dict, total: int, key: str, now: str) -> int:
+    it = items.get(key) or {}
+    where = "·".join(rule["창고"]) or "전체 창고"
+    msg = f"[{where}] {_rule_label(rule)} 가용 {total}박스 — 기준 {rule['기준수량']}박스 이하"
+    for person in rule["대상"]:
+        # 부족 알림은 증가 칸에 기준수량, 현재 칸에 가용 합계를 넣는다(화면이 종류로 구분해 표시)
+        cur.execute(
+            "INSERT INTO notifications (rule_id, item_key, 받는사람, message, 창고, 브랜드, 등급, 상품명, ESTNO, 증가, 현재, created_at, 종류) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'부족')",
+            (rule["id"], key, person, msg, where if not it else it.get("창고"), rule.get("브랜드") or it.get("브랜드") or "",
+             rule.get("등급") or "", rule.get("상품명") or it.get("상품명") or "", rule.get("ESTNO") or "",
+             rule["기준수량"], total, now),
+        )
+    return len(rule["대상"])
 
 
 def list_rules(conn, user: str) -> list:
@@ -185,7 +270,7 @@ def list_inbox(conn, user: str, limit: int = 100) -> dict:
     ensure_tables(conn)
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT id, item_key, message, 창고, 브랜드, 등급, 상품명, ESTNO, 증가, 현재, created_at, read_at FROM notifications "
+            "SELECT id, item_key, message, 창고, 브랜드, 등급, 상품명, ESTNO, 증가, 현재, created_at, read_at, 종류 FROM notifications "
             "WHERE 받는사람=%s ORDER BY id DESC LIMIT %s",
             (user, limit),
         )
@@ -232,6 +317,14 @@ def check_rules(conn) -> int:
     created = 0
     with conn.cursor() as cur:
         for rule in rules:
+            if rule.get("종류") == "부족":
+                total, key = available_total(rule, items)
+                alert, short = shortage_step(total, int(rule.get("기준수량") or 0), bool(rule.get("부족중")))
+                if alert:
+                    created += _send_shortage(cur, rule, items, total, key, now)
+                if short != bool(rule.get("부족중")):
+                    cur.execute("UPDATE notify_rules SET 부족중=%s WHERE id=%s", (int(short), rule["id"]))
+                continue
             cur.execute("SELECT item_key, qty FROM notify_seen WHERE rule_id=%s", (rule["id"],))
             seen = {r["item_key"]: int(r["qty"] or 0) for r in cur.fetchall()}
             current = _current_for(rule, items)
@@ -265,4 +358,16 @@ if __name__ == "__main__":
     assert matches(rule, {"창고": "CS", "상품명": "냉장알목심", "브랜드": "EXCEL", "등급": "PR", "ESTNO": "245L"})
     # 새 로트(재고>0), 수량 증가, 감소·동일·새 로트 0박스는 알림 없음
     assert diff_arrivals({"a": 10, "b": 5, "c": 3}, {"a": 15, "b": 5, "c": 1, "d": 7, "e": 0}) == [("a", 5), ("d", 7)]
+    # BL 일치, 유통기한 범위(날짜칸 2028-01-01 형식도 받음)
+    item = {"창고": "CS", "상품명": "냉장알목심", "브랜드": "EXCEL", "등급": "PR", "BL": "abc1", "유통기한": "2028.03.01"}
+    assert matches({**rule, "BL": "ABC1"}, item) and not matches({**rule, "BL": "X"}, item)
+    assert matches({**rule, "유통기한_from": "2028-01-01", "유통기한_to": "2028.03.01"}, item)
+    assert not matches({**rule, "유통기한_from": "2028.03.02"}, item)
+    # 부족: 가용 합계(음수 행 0), 기준 이하로 처음 떨어질 때만, 올라오면 다시 켜짐
+    its = {"a": {**item, "가용재고": 30}, "b": {**item, "가용재고": -5}, "c": {**item, "창고": "대재", "가용재고": 99}}
+    assert available_total(rule, its) == (30, "a")
+    assert shortage_step(30, 50, False) == (True, True)
+    assert shortage_step(20, 50, True) == (False, True)
+    assert shortage_step(60, 50, True) == (False, False)
+    assert shortage_step(50, 50, False) == (True, True)
     print("notify self-check OK")

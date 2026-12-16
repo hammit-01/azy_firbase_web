@@ -11,7 +11,7 @@ import { fetchAllData } from "./firebase.js";
 import { showToast, showError, showConfirm, showEditReservationModal, showRegisterOutboundModal, showNoteModal, showCancelOutboundModal, showAlertModal, showPriceExportModal, showEditPriceModal, showReservationDetailModal, showBulkEditModal, showMoveToWarehouseModal, showOutboundManualInsertModal, showMoveManualInsertModal, showInventoryInsertModal, showOrderSheetInsertModal } from "./ui.js";
 import { getStoredUser, applyRoleVisibility, hasPriceEditAccess, hasWarehouseMovesAccess } from "./login.js";
 import { apiLogActivity, deleteGhostInventoryRow } from "./api.js";
-import { renderNotifyTab, setNotifyNavigator } from "./notify.js";
+import { renderNotifyTab, setNotifyNavigator, openShortageForm } from "./notify.js";
 
 // 예약현황/타창고매출현황 액션(취소/완료/변경/토글 등) 이후 공용 새로고침(2026-08-19) —
 // renderSalesTab()이 renderReservationsTab()에서 분리되며(2026-08-18) 각 액션
@@ -1933,6 +1933,22 @@ async function handleClick(e) {
                 },
             });
             return;
+    }
+
+    // 부족 알림(2026-12-16) — 고른 행들의 값을 조건으로 알림 설정 창을 연다. 행 자체가 아니라 값을 저장해서
+    // 0재고 정리·크롤링으로 행이 바뀌어도 알림이 계속 맞는다. 여러 행이면 모두 같은 값만 조건으로, 창고는 모두.
+    if (e.target.classList.contains("shortage-alert-btn")) {
+        const rows = [...state.selectedItems.keys()].map(id => state.allData.find(d => d.id === id)).filter(Boolean);
+        if (!rows.length) { showError("부족 알림을 걸 상품 행을 선택하세요."); return; }
+        const same = k => { const v = String(rows[0][k] ?? "").trim(); return rows.every(r => String(r[k] ?? "").trim() === v) ? v : ""; };
+        const exp = same("유통기한");
+        openShortageForm({
+            종류: "부족", 창고: [...new Set(rows.map(r => r.창고).filter(Boolean))],
+            상품명: same("상품명"), 브랜드: same("브랜드"), 등급: same("등급"), ESTNO: same("ESTNO"), BL: same("BL"),
+            유통기한_from: exp, 유통기한_to: exp,
+        });
+        switchTab("notify-bell-btn", ".notify-container", renderNotifyTab);
+        return;
     }
 
     // 홀딩 버튼 — 선택한 행을 팝업 모달로 예약(2026-08-24 전체 공개). 위 update-btn과

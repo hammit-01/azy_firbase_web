@@ -7,7 +7,7 @@ import { getStoredUser } from "./login.js";
 import { showToast, showError, showConfirm } from "./ui.js";
 import { BRAND_ALIASES } from "./table.js";
 
-const COND_FIELDS = ["상품명", "브랜드", "등급", "ESTNO"];
+const COND_FIELDS = ["상품명", "브랜드", "등급", "ESTNO", "BL"];
 
 // 등급 코드 → 한글 표기들(2026-11-27 사용자 제공). 입력칸엔 코드·한글 다 쓸 수 있고 저장은 코드로.
 // 첫 번째 표기가 화면 라벨. 같은 한글이 여러 코드에 걸리면(셀렉트=SE/SEL, 피에스에이=PSA/PSA(RRA))
@@ -71,13 +71,23 @@ function matches(rule, item) {
     if (rule.브랜드 && norm(item.브랜드) !== norm(rule.브랜드)) return false;
     if (rule.등급 && norm(item.등급) !== norm(rule.등급)) return false;
     if (rule.ESTNO && norm(item.ESTNO) !== norm(rule.ESTNO)) return false;
+    if (rule.BL && norm(item.BL) !== norm(rule.BL)) return false;
+    const exp = String(item.유통기한 ?? "").replaceAll("-", ".");
+    if (rule.유통기한_from && !(exp && exp >= rule.유통기한_from.replaceAll("-", "."))) return false;
+    if (rule.유통기한_to && !(exp && exp <= rule.유통기한_to.replaceAll("-", "."))) return false;
     return true;
 }
 
+// 재고장 실제 행만(이고 표시행 제외) — 부족 알림 가용 합계는 음수 행을 0으로(pipeline/notify.py available_total과 같음)
+const realRows = () => state.allData.filter(r => !r._isMoving && r.상태 !== "moving");
+const availOf = r => Math.max(0, Number(r.가용재고) || 0);
+
 function describe(rule) {
     const where = rule.창고.length ? rule.창고.join("·") : "전체 창고";
+    const exp = (rule.유통기한_from || rule.유통기한_to) && `유통기한 ${rule.유통기한_from || ""}~${rule.유통기한_to || ""}`;
     const what = [rule.브랜드, rule.등급 ? gradeLabel(rule.등급) : (rule.브랜드 || rule.상품명) && "모든 등급", rule.상품명,
-        rule.ESTNO && `(EST ${rule.ESTNO})`].filter(Boolean).join(" ") || "모든 상품";
+        rule.ESTNO && `(EST ${rule.ESTNO})`, rule.BL && `BL ${rule.BL}`, exp].filter(Boolean).join(" ") || "모든 상품";
+    if (rule.종류 === "부족") return `${where}의 ${what} 가용 합계가 ${rule.기준수량}박스 이하로 떨어지면`;
     return `${where}에 ${what} 입고`;
 }
 
@@ -109,8 +119,9 @@ function inboxHtml(inbox) {
             <td class="nf-col-time">${esc(time)}</td>
             <td class="nf-col-wh">${esc(n.창고)}</td>
             <td class="nf-wrap" title="${esc([n.상품명, n.브랜드, n.등급 && gradeLabel(n.등급), n.ESTNO && `EST ${n.ESTNO}`].filter(Boolean).join(" · "))}">${product}</td>
-            <td class="nf-col-qty"><span class="nf-inc">+${esc(n.증가)}</span>박스</td>
-            <td class="nf-col-qty">${esc(n.현재)}박스</td>
+            ${n.종류 === "부족"
+                ? `<td class="nf-col-qty"><span class="nf-short">부족</span> 기준 ${esc(n.증가)}</td><td class="nf-col-qty">가용 ${esc(n.현재)}박스</td>`
+                : `<td class="nf-col-qty"><span class="nf-inc">+${esc(n.증가)}</span>박스</td><td class="nf-col-qty">${esc(n.현재)}박스</td>`}
             <td class="nf-col-del">
                 <button type="button" class="nf-read-btn" data-id="${n.id}" data-read="${n.read_at ? "0" : "1"}">${n.read_at ? "안읽음" : "읽음"}</button>
                 <button type="button" class="nf-inbox-del-btn" data-id="${n.id}">삭제</button>
@@ -126,16 +137,21 @@ function rulesHtml(rules) {
             <td class="nf-wrap">${esc(describe(r))}</td>
             <td class="nf-wrap">${esc(r.대상.join(", "))}</td>
             <td>${esc(r.생성자)}</td>
-            <td>입고 즉시</td>
-            <td>매번</td>
-            <td>사용 중</td>
+            <td>${r.종류 === "부족" ? `가용 ≤ ${esc(r.기준수량)}` : "입고 즉시"}</td>
+            <td>${r.종류 === "부족" ? "다시 채워진 뒤 또 떨어지면" : "매번"}</td>
+            <td>${r.종류 === "부족" && Number(r.부족중) ? "부족(알림 보냄)" : "사용 중"}</td>
             <td class="nf-col-del"><button type="button" class="nf-delete-btn" data-id="${esc(r.id)}">삭제</button></td>
         </tr>`).join("");
 }
 
-function formHtml() {
+// 재고장 "부족 알림" 버튼으로 넘어온 조건(2026-12-16) — 알림 탭이 그려지면 이 값으로 설정 창을 바로 연다
+let pendingPrefill = null;
+export function openShortageForm(prefill) { pendingPrefill = prefill; }
+
+function formHtml(p = {}) {
     const datalist = (id, key) => `<datalist id="${id}">${distinct(key).map(v =>
         `<option value="${esc(v)}"${key === "등급" && GRADE_NAMES[v] ? ` label="${esc(GRADE_NAMES[v])}"` : ""}>`).join("")}</datalist>`;
+    const val = k => esc(p[k] ?? "");
     const chips = (cls, values, checked = []) => values.map(v =>
         `<label class="nf-chip"><input type="checkbox" class="${cls}" value="${esc(v)}"${checked.includes(v) ? " checked" : ""}><span>${esc(v)}</span></label>`).join("");
     const me = userName();
@@ -144,14 +160,18 @@ function formHtml() {
     const group = (title, values) => values.length ? `
         <div class="nf-group">
             <span class="nf-group-title">${title}</span>
-            <div class="nf-chip-grid">${chips("nf-wh", values)}</div>
+            <div class="nf-chip-grid">${chips("nf-wh", values, p.창고 || [])}</div>
         </div>` : "";
     return `
         <div class="notify-form">
             <div class="nf-row">
                 <span class="nf-label">조건</span>
                 <div class="nf-inline">
-                    <select class="nf-event"><option value="입고">새로 생기거나 수량이 늘면</option></select>
+                    <select class="nf-event">
+                        <option value="입고">새로 생기거나 수량이 늘면 (입고 알림)</option>
+                        <option value="부족"${p.종류 === "부족" ? " selected" : ""}>가용 합계가 기준 이하로 떨어지면 (부족 알림)</option>
+                    </select>
+                    <label class="nf-threshold"${p.종류 === "부족" ? "" : ` style="display:none"`}>기준 수량<input type="number" min="0" class="nf-input nf-threshold-input" value="${val("기준수량")}" placeholder="예: 50">박스 이하</label>
                     <span class="nf-label">받는 사람</span>
                     <div class="nf-chip-grid nf-to-grid">${chips("nf-to", teamNames(), [me])}</div>
                 </div>
@@ -166,14 +186,18 @@ function formHtml() {
             <div class="nf-row">
                 <span class="nf-label">상품</span>
                 <div class="nf-inputs">
-                    <label>브랜드<input class="nf-input" data-field="브랜드" list="nf-brand-list" placeholder="예: EXCEL, 엑셀"></label>
-                    <label>등급<input class="nf-input" data-field="등급" list="nf-grade-list" placeholder="비우면 전체 (예: PR)"></label>
-                    <label>상품명<input class="nf-input" data-field="상품명" list="nf-name-list" placeholder="예: 냉장알목심"></label>
-                    <label>ESTNO<input class="nf-input" data-field="ESTNO" list="nf-est-list" placeholder="비우면 전체"></label>
+                    <label>브랜드<input class="nf-input" data-field="브랜드" list="nf-brand-list" placeholder="예: EXCEL, 엑셀" value="${val("브랜드")}"></label>
+                    <label>등급<input class="nf-input" data-field="등급" list="nf-grade-list" placeholder="비우면 전체 (예: PR)" value="${val("등급")}"></label>
+                    <label>상품명<input class="nf-input" data-field="상품명" list="nf-name-list" placeholder="예: 냉장알목심" value="${val("상품명")}"></label>
+                    <label>ESTNO<input class="nf-input" data-field="ESTNO" list="nf-est-list" placeholder="비우면 전체" value="${val("ESTNO")}"></label>
+                    <label>BL<input class="nf-input" data-field="BL" placeholder="비우면 전체" value="${val("BL")}"></label>
+                    <label>유통기한 부터<input type="date" class="nf-input nf-exp-from" value="${esc(String(p.유통기한_from || "").replaceAll(".", "-"))}"></label>
+                    <label>유통기한 까지<input type="date" class="nf-input nf-exp-to" value="${esc(String(p.유통기한_to || "").replaceAll(".", "-"))}"></label>
                 </div>
                 ${datalist("nf-brand-list", "브랜드")}${datalist("nf-grade-list", "등급")}${datalist("nf-name-list", "상품명")}${datalist("nf-est-list", "ESTNO")}
             </div>
-            <p class="nf-hint">비워 둔 칸은 조건 없음(전체)입니다 — 등급·ESTNO를 비우면 구별 없이 모두 알림. 상품명은 일부만 써도 됩니다(예: "알목심").</p>
+            <p class="nf-hint">비워 둔 칸은 조건 없음(전체)입니다 — 등급·ESTNO를 비우면 구별 없이 모두 알림. 상품명은 일부만 써도 됩니다(예: "알목심"). 브랜드·등급·EST·BL은 정확히 같은 것만.
+                부족 알림은 조건에 맞는 재고 전체의 가용(재고 − 예약) 합계로 보고, 기준 이하로 떨어질 때 한 번 알린 뒤 다시 채워지면 또 알립니다.</p>
             <p class="nf-preview"></p>
             <div class="nf-actions">
                 <button type="button" class="nf-cancel-btn">취소</button>
@@ -189,6 +213,11 @@ function readForm(view) {
     };
     COND_FIELDS.forEach(f => { rule[f] = view.querySelector(`.nf-input[data-field="${f}"]`)?.value.trim() || ""; });
     if (rule.등급) rule.등급 = toGradeCode(rule.등급);
+    rule.종류 = view.querySelector(".nf-event")?.value || "입고";
+    const th = view.querySelector(".nf-threshold-input")?.value.trim() ?? "";
+    rule.기준수량 = th === "" ? null : Number(th);
+    rule.유통기한_from = view.querySelector(".nf-exp-from")?.value || "";
+    rule.유통기한_to = view.querySelector(".nf-exp-to")?.value || "";
     // 브랜드 한글 표기(엑셀, 퇴니스 등)는 영문 브랜드값으로 — 재고장 검색과 같은 별칭 표 사용
     if (BRAND_ALIASES[rule.브랜드]) rule.브랜드 = BRAND_ALIASES[rule.브랜드];
     return rule;
@@ -198,9 +227,18 @@ function updatePreview(view) {
     const el = view.querySelector(".nf-preview");
     if (!el) return;
     const rule = readForm(view);
-    const hit = state.allData.filter(r => r.상태 !== "moving" && matches(rule, r));
+    const th = view.querySelector(".nf-threshold");
+    if (th) th.style.display = rule.종류 === "부족" ? "" : "none";
+    const hit = realRows().filter(r => matches(rule, r));
     const boxes = hit.reduce((s, r) => s + (Number(r.재고) || 0), 0);
-    el.textContent = `미리보기: ${describe(rule)} 시 → ${rule.대상.join(", ") || "(받는 사람 없음)"} · 지금 조건에 맞는 재고 ${hit.length}건(${boxes}박스)`;
+    const to = rule.대상.join(", ") || "(받는 사람 없음)";
+    if (rule.종류 === "부족") {
+        const avail = hit.reduce((s, r) => s + availOf(r), 0);
+        const now = rule.기준수량 != null && avail <= rule.기준수량 ? " — 지금 이미 기준 이하라 저장하면 바로 알림" : "";
+        el.textContent = `미리보기: ${describe({ ...rule, 기준수량: rule.기준수량 ?? "?" })} → ${to} · 지금 조건에 맞는 재고 ${hit.length}건, 가용 합계 ${avail}박스${now}`;
+        return;
+    }
+    el.textContent = `미리보기: ${describe(rule)} 시 → ${to} · 지금 조건에 맞는 재고 ${hit.length}건(${boxes}박스)`;
 }
 
 async function render(view) {
@@ -224,7 +262,7 @@ async function render(view) {
             <button type="button" class="nf-read-all-btn">모두 읽음</button>` : ""}</h3>
         <div class="crawling-totals-wrap notify-scroll">
         <table class="reservations-table notify-list-table notify-inbox-table">
-            <thead><tr><th>입고 시각</th><th>창고</th><th>상품</th><th>입고 수량</th><th>현재 재고</th><th></th></tr></thead>
+            <thead><tr><th>시각</th><th>창고</th><th>상품</th><th>입고·기준</th><th>현재</th><th></th></tr></thead>
             <tbody>${inboxHtml(inbox)}</tbody>
         </table>
         </div>
@@ -242,7 +280,7 @@ async function render(view) {
         <div class="notify-right">
         <h3 class="crawling-section-title">알림 설정하기</h3>
         <div class="notify-setup">
-            <p class="notify-setup-desc">어느 창고에 어떤 상품이 들어오면 누구에게 알림을 보낼지 정합니다.</p>
+            <p class="notify-setup-desc">어느 창고에 어떤 상품이 들어오거나(입고), 가용이 기준 아래로 떨어지면(부족) 누구에게 알림을 보낼지 정합니다.</p>
             <button type="button" class="notify-new-btn">＋ 새 알림 설정</button>
         </div>
         <div class="notify-form-wrap"></div>
@@ -251,6 +289,13 @@ async function render(view) {
     `;
     // 읽음 처리는 알림별 "읽음"/"모두 읽음" 버튼으로(2026-11-27) — 화면을 연다고 자동으로 읽지 않음
     setBadge(inbox.unread);
+    if (pendingPrefill) {
+        view.querySelector(".notify-form-wrap").innerHTML = formHtml(pendingPrefill);
+        view.querySelector(".notify-setup").style.display = "none";
+        pendingPrefill = null;
+        updatePreview(view);
+        view.querySelector(".nf-threshold-input")?.focus();
+    }
 }
 
 function bind(view) {
@@ -268,10 +313,15 @@ function bind(view) {
             const rule = readForm(view);
             if (!rule.창고.length && COND_FIELDS.every(f => !rule[f])) { showError("창고나 상품 조건을 하나 이상 정하세요"); return; }
             if (!rule.대상.length) { showError("받을 직원을 한 명 이상 고르세요"); return; }
+            if (rule.종류 === "부족") {
+                if (rule.기준수량 == null || !(rule.기준수량 >= 0)) { showError("기준 수량을 0 이상 숫자로 입력하세요"); return; }
+                if (!["상품명", "브랜드", "ESTNO", "BL"].some(f => rule[f])) { showError("부족 알림은 상품명·브랜드·EST·BL 중 하나 이상 정하세요"); return; }
+            }
+            let saved;
             try {
-                await apiFetch("/api/notify/rules", { method: "POST", body: JSON.stringify({ ...rule, 생성자: user }) });
+                saved = await apiFetch("/api/notify/rules", { method: "POST", body: JSON.stringify({ ...rule, 생성자: user }) });
             } catch (err) { showError(err.message || "저장하지 못했습니다"); return; }
-            showToast("✓ 알림을 저장했습니다");
+            showToast(saved?.부족중 ? `✓ 저장 — 지금 가용 ${saved.현재가용}박스로 이미 기준 이하라 알림을 보냈습니다` : "✓ 알림을 저장했습니다");
             render(view);
             return;
         }

@@ -140,6 +140,8 @@ export function applyRoleVisibility(role) {
     if (insertBtn) insertBtn.style.display = (tab !== "reservations" && tab !== "changes" && tab !== "manual" && canAddOnTab) ? "" : "none";
     if (updateBtn) updateBtn.style.display = (mainOnly && isEditor) ? "" : "none";
     if (holdingBtn) holdingBtn.style.display = (mainOnly && !!role && role !== "로봇") ? "" : "none";
+    const shortageBtn = document.querySelector(".shortage-alert-btn");  // 부족 알림(2026-12-16) — 로봇 계정 제외
+    if (shortageBtn) shortageBtn.style.display = (mainOnly && !!role && getStoredUser()?.부서 !== "로봇") ? "" : "none";
     if (moveBtn) moveBtn.style.display = (mainOnly && movesEditEnabled) ? "" : "none";
     // 전체취소/전체삭제 — 타창고매출현황/전략단가/예약현황(나의예약)/업데이트에서는
     // 숨김, 재고장 탭에서만 노출(2026-08-20). 전체삭제는 기존처럼 편집자만.
