@@ -304,6 +304,13 @@ def delete_notification(conn, user: str, notif_id: int) -> None:
         cur.execute("DELETE FROM notifications WHERE id=%s AND 받는사람=%s", (notif_id, user))
 
 
+def delete_all_notifications(conn, user: str) -> int:
+    """받은 알림 전체 삭제(2026-12-16) — 본인 알림만, 알림 설정(규칙)은 그대로."""
+    ensure_tables(conn)
+    with conn.cursor() as cur:
+        return cur.execute("DELETE FROM notifications WHERE 받는사람=%s", (user,))
+
+
 # ── 파이프라인용 ──────────────────────────────────────────────
 
 def check_rules(conn) -> int:

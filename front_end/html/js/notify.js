@@ -259,7 +259,8 @@ async function render(view) {
         <div class="notify-left">
         <section>
         <h3 class="crawling-section-title notify-inbox-title">받은 알림${inbox.unread ? ` <span class="notify-unread-count">새 알림 ${inbox.unread}</span>
-            <button type="button" class="nf-read-all-btn">모두 읽음</button>` : ""}</h3>
+            <button type="button" class="nf-read-all-btn">모두 읽음</button>` : ""}${inbox.data.length ? `
+            <button type="button" class="nf-delete-all-btn">전체 삭제</button>` : ""}</h3>
         <div class="crawling-totals-wrap notify-scroll">
         <table class="reservations-table notify-list-table notify-inbox-table">
             <thead><tr><th>시각</th><th>창고</th><th>상품</th><th>입고·기준</th><th>현재</th><th></th></tr></thead>
@@ -347,6 +348,15 @@ function bind(view) {
             try {
                 await apiFetch("/api/notify/inbox/read", { method: "POST", body: JSON.stringify({ user }) });
             } catch (err) { showError(err.message || "바꾸지 못했습니다"); return; }
+            render(view);
+            return;
+        }
+        if (e.target.closest(".nf-delete-all-btn")) {
+            if (!await showConfirm("받은 알림을 모두 삭제할까요?
+알림 설정은 그대로 남습니다.")) return;
+            try {
+                await apiFetch(`/api/notify/inbox?user=${encodeURIComponent(user)}`, { method: "DELETE" });
+            } catch (err) { showError(err.message || "삭제하지 못했습니다"); return; }
             render(view);
             return;
         }

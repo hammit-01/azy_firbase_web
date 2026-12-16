@@ -547,13 +547,14 @@ th.sort-active {
 .nf-save-btn { background: #475569; color: #fff; }  /* 저장 - 남색 */
 .nf-delete-btn { height: 30px; padding: 0 14px; font-size: 13px; }
 /* 받은 알림 읽음/안읽음·삭제·모두 읽음(2026-11-27) */
-.nf-read-btn, .nf-inbox-del-btn, .nf-read-all-btn { height: 28px; padding: 0 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.nf-read-btn, .nf-inbox-del-btn, .nf-read-all-btn, .nf-delete-all-btn { height: 28px; padding: 0 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .nf-read-btn { background: #e2e8f0; color: #334155; }  /* 읽음 전환 - 회색 */
 .nf-read-btn:hover { background: #cbd5e1; }
 .nf-inbox-del-btn { background: #dc2626; color: #fff; margin-left: 4px; }  /* 받은 알림 삭제 - 빨강 */
 .nf-inbox-del-btn:hover { background: #b91c1c; }
 .nf-read-all-btn { margin-left: 8px; background: #475569; color: #fff; vertical-align: middle; }  /* 모두 읽음 - 남색 */
 .nf-read-all-btn:hover { background: #334155; }
+.nf-delete-all-btn { margin-left: 8px; background: #fee2e2; color: #b91c1c; vertical-align: middle; }  /* 받은 알림 전체 삭제 - 연빨강(2026-12-16) */
 
 .login-profile-name {
     font-size: 16px;

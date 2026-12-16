@@ -1057,6 +1057,14 @@ def notify_set_read(notif_id: int, body: NotifySetReadBody):
     return {"ok": True}
 
 
+@app.delete("/api/notify/inbox")
+def notify_delete_all(user: str):
+    from pipeline.notify import delete_all_notifications
+    with get_conn() as conn:
+        n = delete_all_notifications(conn, user)
+    return {"ok": True, "deleted": n}
+
+
 @app.delete("/api/notify/inbox/{notif_id}")
 def notify_delete(notif_id: int, user: str):
     from pipeline.notify import delete_notification
