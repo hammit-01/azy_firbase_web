@@ -352,8 +352,7 @@ function bind(view) {
             return;
         }
         if (e.target.closest(".nf-delete-all-btn")) {
-            if (!await showConfirm("받은 알림을 모두 삭제할까요?
-알림 설정은 그대로 남습니다.")) return;
+            if (!await showConfirm("받은 알림을 모두 삭제할까요?\n알림 설정은 그대로 남습니다.")) return;
             try {
                 await apiFetch(`/api/notify/inbox?user=${encodeURIComponent(user)}`, { method: "DELETE" });
             } catch (err) { showError(err.message || "삭제하지 못했습니다"); return; }
